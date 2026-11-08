@@ -32,6 +32,12 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             if (options.StartupTimeout <= TimeSpan.Zero || options.InstallTimeout <= TimeSpan.Zero) {
                 throw new ArgumentException("Npm timeouts must be positive.");
             }
+            if (options.NpmKeepAlive && options.NpmIdleTimeout <= TimeSpan.Zero) {
+                throw new ArgumentException("NpmIdleTimeout must be positive.");
+            }
+            if (options.NpmKeepAlive && !OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) {
+                throw new PlatformNotSupportedException("NpmKeepAlive supports Windows and Linux.");
+            }
             if (string.IsNullOrWhiteSpace(options.Script) || options.Script.StartsWith('-')) {
                 throw new ArgumentException("Script must name an npm script.");
             }
@@ -94,7 +100,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                     ["VITE_SIMPLEW_API_URL"] = apiUrl,
                     ["NODE_ENV"] = "development"
                 };
-                if (DependenciesMissing()) {
+                async Task InstallAsync() {
+                    if (!DependenciesMissing()) return;
                     if (!_options.InstallDependencies) {
                         throw new InvalidOperationException($"Client dependencies are missing in '{_source}'. Enable InstallDependencies or install them separately.");
                     }
@@ -118,12 +125,22 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                     arguments.Add("--");
                     arguments.AddRange(_options.ScriptArguments);
                 }
-                Log($"npm run {_options.Script} in {_source}; API: {apiUrl}");
+                Log(_options.NpmKeepAlive
+                    ? $"Connecting or starting persistent npm run {_options.Script} in {_source}; API: {apiUrl}"
+                    : $"npm run {_options.Script} in {_source}; API: {apiUrl}");
                 FrontendAddressDiscovery discovery = new();
-                await using NpmProcess client = NpmProcess.Start(
-                    toolchain.Node, toolchain.NpmCli, _source,
-                    arguments, environment, _options.ClientLogger, discovery.Observe
-                );
+                await using INpmSession client = await StartClientAsync().ConfigureAwait(false);
+                async Task<INpmSession> StartClientAsync() {
+                    if (_options.NpmKeepAlive) {
+                        return await PersistentNpmSession.ConnectOrStartAsync(toolchain, _source, arguments,
+                            environment, _options, discovery.Observe, InstallAsync,
+                            message => Log(message), token).ConfigureAwait(false);
+                    }
+                    await InstallAsync().ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    return NpmProcess.Start(toolchain.Node, toolchain.NpmCli, _source,
+                        arguments, environment, _options.ClientLogger, discovery.Observe);
+                }
                 try {
                     Uri url = await WaitUntilReadyAsync(http, client, discovery, token).ConfigureAwait(false);
                     Volatile.Write(ref _origin, url.GetLeftPart(UriPartial.Authority));
@@ -155,7 +172,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// <param name="discovery">Collector attached before the development script starts.</param>
         /// <param name="token">Cancellation requested when supervision stops.</param>
         /// <returns>The announced URL that returned an HTTP 2xx response, including its base path.</returns>
-        private async Task<Uri> WaitUntilReadyAsync(HttpClient http, NpmProcess client, FrontendAddressDiscovery discovery, CancellationToken token) {
+        private async Task<Uri> WaitUntilReadyAsync(HttpClient http, INpmSession client, FrontendAddressDiscovery discovery, CancellationToken token) {
             using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(token);
             startup.CancelAfter(_options.StartupTimeout);
             try {
@@ -182,7 +199,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// Reports a managed process that exited before the frontend became ready.
         /// </summary>
         /// <param name="client">Process to inspect.</param>
-        private static void ThrowIfExited(NpmProcess client) {
+        private static void ThrowIfExited(INpmSession client) {
             if (client.HasExited) {
                 throw new InvalidOperationException($"npm exited before the frontend was ready (code {client.ExitCode}).");
             }

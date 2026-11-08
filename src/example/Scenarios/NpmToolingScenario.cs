@@ -27,10 +27,14 @@ internal sealed class NpmToolingScenario : IScenario {
 
         server.UseNpmToolingModule(options => {
             options.OpenBrowser = openBrowser;
+            // Keep the frontend warm while restarting the .NET backend (Windows/Linux).
+            options.NpmKeepAlive = true;
+            options.NpmIdleTimeout = TimeSpan.FromMinutes(30);
         });
 
         ExampleConsole.Info("The frontend address will be detected automatically from its startup output.");
         ExampleConsole.Info("The helper passes the actual API address through SIMPLEW_API_URL and VITE_SIMPLEW_API_URL.");
+        ExampleConsole.Info("npm survives backend restarts and stops after 30 minutes without a backend. Configure NpmIdleTimeout for a shorter delay.");
         return ExampleServer.RunAsync(server, "http", arguments, cancellationToken);
     }
 

@@ -94,6 +94,8 @@ Use the optional `UseNpmToolingModule(options => { ... })` callback for these se
 | `EnableDevelopmentCors` | `true` | Install development CORS rules |
 | `InstallDependencies` | `true` | Install missing direct dependencies |
 | `OpenBrowser` | `true` | Open the frontend once it is available over HTTP |
+| `NpmKeepAlive` | `false` | Keep the development frontend alive between backend runs on Windows and Linux |
+| `NpmIdleTimeout` | 30 minutes | Positive period before stopping a persistent frontend with no connected backend |
 | `StartupTimeout` | 60 seconds | Maximum time to discover the URL and receive HTTP 2xx at its announced path |
 | `InstallTimeout` | 10 minutes | Dependency installation time limit |
 | `NodePath` / `NpmCliPath` | Automatic discovery | Explicit paths for custom installations |
@@ -111,13 +113,38 @@ If the application already configures CORS, set `EnableDevelopmentCors=false` an
 
 If a direct dependency is missing from the client's `node_modules`, the module runs `npm ci --include=dev` when package-lock.json exists, or `npm install --include=dev` otherwise. Workspaces with packages hoisted to a parent directory can disable automatic installation. Changing a version in the manifest requires updating dependencies separately; detection checks their presence, not their versions.
 
-The module invokes npm-cli.js through Node, without a shell, passing arguments separately. Its embedded supervisor monitors a pipe owned by the C# process. Windows also uses a Job Object; Unix uses a dedicated process group. Only processes created by the module are cleaned up, including when the debugger forcibly stops the backend. Processes are never terminated by program name or port number.
+The module invokes npm-cli.js through Node, without a shell, passing arguments separately. By default, its embedded supervisor monitors a pipe owned by the C# process. Windows also uses a Job Object; Unix uses a dedicated process group. Only processes created by the module are cleaned up, including when the debugger forcibly stops the backend. Processes are never terminated by program name or port number.
 
-In Development, the module always launches and owns the frontend. The frontend handles occupied ports according to its own configuration: it can fail or select another port, whose announced URL will be discovered. NpmTooling does not scan ports or attach to a separately launched server. Startup announcements are trusted as coming from the configured script; HTTP availability alone does not prove process ownership.
+In Development, the module launches and owns the frontend, or reconnects to its own persistent supervisor when `NpmKeepAlive` is enabled. The frontend handles occupied ports according to its own configuration: it can fail or select another port, whose announced URL will be discovered. NpmTooling does not scan ports or attach to an independently launched server. Startup announcements are trusted as coming from the configured script; HTTP availability alone does not prove process ownership.
 
-If startup times out, the supervisor distinguishes between no recognized local URL and announced URLs that never became ready. It logs the failure and stops its owned processes. There is no fallback to a hard-coded port or wildcard CORS origin.
+If startup times out, the supervisor distinguishes between no recognized local URL and announced URLs that never became ready. It logs the failure and stops its owned processes in the default mode. In persistent mode it disconnects, allowing the idle timeout to stop the frontend when no other backend is attached. There is no fallback to a hard-coded port or wildcard CORS origin.
 
 Installations and probes support cancellation. A failure leaves the backend available without automatically restarting the client. After correcting the problem, restart the server. Reloading a listener does not create a second frontend; changing the API origin requires a full restart to refresh the environment variable.
+
+### Keep npm running between backend restarts
+
+On Windows and Linux, enable persistent development supervision:
+
+```csharp
+server.UseNpmToolingModule(options => {
+    options.NpmKeepAlive = true;
+    options.NpmIdleTimeout = TimeSpan.FromMinutes(30);
+});
+```
+
+Stopping the backend disconnects its log subscription, including when the backend process is killed. The independent Node supervisor keeps npm running and starts the idle countdown after the last backend disconnects. Reconnecting cancels that countdown. At expiry, the supervisor terminates the frontend process tree and exits. These options have no effect in Production; `NpmKeepAlive` defaults to `false`.
+
+Communication uses a local named pipe on Windows and a Unix socket on Linux, authenticated with a token stored in the user's private runtime directory. A session belongs to one user and one absolute frontend directory, independently of the backend's build output. Concurrent backends can share a compatible session. No additional npm or NuGet package is required.
+
+On reconnection, the frontend URL is checked over HTTP again before enabling CORS and applying `OpenBrowser`. The supervisor retains up to 1,000 output lines and 1 MiB of encoded history, forwards stdout and stderr to `ClientLogger`, and marks replayed lines with `[history #sequence]`. Older discarded lines are reported through `ServerLogger`; individual lines longer than 8,192 characters are truncated. A slow log consumer is disconnected instead of blocking npm.
+
+The module compares the npm script and arguments, Node/npm paths, injected API environment, idle timeout, package manifests/lock files and supervisor version. If the configuration differs, the backend reports the conflict and disconnects without interrupting the frontend or resetting its idle countdown. Disconnect any other backends and wait for the existing session's idle timeout to expire, then restart the backend with the new configuration. The timeout already running belongs to the existing session; changing the option applies to the next session. Changing a package version still requires updating the installed dependencies separately. Ordinary .NET source changes do not restart npm; frontend source updates remain the development server's responsibility.
+
+No manual stop script or IPC shutdown command is provided. Choose a short `NpmIdleTimeout` if the frontend should stop soon after the last backend disconnects. The embedded supervisor is an internal runtime implementation detail and is not copied beside the executable as a control tool.
+
+The supervisor uses a Windows Job Object whose lifetime is independent of the backend, or a separate Linux process group (SIGTERM followed by SIGKILL after five seconds if necessary). Windows hosts that prohibit breaking out of their own Job Object cannot provide this persistence: the module reports the launch failure instead of silently falling back to a frontend tied to the backend. If you disable `NpmKeepAlive`, let the previous persistent frontend's idle timeout expire before starting a nonpersistent instance.
+
+Runtime state lives under `%LOCALAPPDATA%/SimpleW/NpmTooling` on Windows and `${XDG_DATA_HOME:-$HOME/.local/share}/SimpleW/NpmTooling` on Linux. Linux sockets use a private, short directory under `/tmp`. Stale session metadata is reclaimed on the next startup; it is never used to terminate a process by PID.
 
 ## Publishing
 

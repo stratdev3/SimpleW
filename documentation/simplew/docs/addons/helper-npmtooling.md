@@ -16,6 +16,7 @@ NpmTooling supports local development and deployment:
 
 - **Development: runs your frontend while you develop locally.**
   - Starts the frontend through npm and stops it with SimpleW.
+  - Optionally keeps npm running between backend restarts on Windows and Linux.
   - Captures npm logs and opens the browser.
 - **Build and Deploy: builds your application and serves it after deployment.**
   - Builds and copies frontend files during publication.
@@ -65,6 +66,8 @@ The remaining options use the optional `UseNpmToolingModule(options => { ... })`
 | `InstallDependencies` | `true` | Set to `false` to install dependencies yourself. |
 | `EnableDevelopmentCors` | `true` | Allow frontend API calls; disable if you manage CORS yourself. |
 | `OpenBrowser` | `true` | Open the browser when ready. |
+| `NpmKeepAlive` | `false` | Keep npm running between backend restarts, in development on Windows and Linux. |
+| `NpmIdleTimeout` | 30 minutes | Positive delay before stopping a persistent frontend after its last backend disconnects. |
 | `StartupTimeout` | 60 seconds | Maximum time allowed to discover the URL and wait for the frontend to respond. |
 | `InstallTimeout` | 10 minutes | Maximum dependency installation time. |
 | `NodePath` | Auto-detected | Explicit Node executable path. |
@@ -78,6 +81,21 @@ Mode selection is independent of Debug/Release. The publication marker stays wit
 ## Development
 
 In development mode, NpmTooling manages npm and the frontend development server so you can focus on writing code in your IDE.
+
+### Keep the frontend running between backend restarts
+
+```csharp
+server.UseNpmToolingModule(options => {
+    options.NpmKeepAlive = true;
+    options.NpmIdleTimeout = TimeSpan.FromMinutes(30);
+});
+```
+
+With `NpmKeepAlive`, stopping or killing the backend process disconnects it from an independent Node supervisor. npm keeps running. The next backend startup reconnects to that supervisor and resumes receiving stdout and stderr through `ClientLogger`, without running npm again. The frontend URL is checked before CORS is enabled and `OpenBrowser` is applied.
+
+The supervisor stops npm and its descendants after `NpmIdleTimeout` without any connected backend, then exits. Reconnection cancels the countdown. The default delay is 30 minutes and must be positive. The option is disabled by default and does not affect Production.
+
+No manual stop script or IPC shutdown command is provided. Choose a short `NpmIdleTimeout` if the frontend should stop soon after the last backend disconnects.
 
 ### C# server
 

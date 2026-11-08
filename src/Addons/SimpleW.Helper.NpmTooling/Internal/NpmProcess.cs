@@ -7,7 +7,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
     /// <summary>
     /// Owns an npm supervisor process, captures its output and cleans up its process tree.
     /// </summary>
-    internal sealed class NpmProcess : IAsyncDisposable {
+    internal sealed class NpmProcess : INpmSession {
         private static readonly string Supervisor = ReadSupervisor();
         private readonly Process _process;
         private readonly WindowsJob? _job;

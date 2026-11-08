@@ -24,6 +24,18 @@ namespace SimpleW.Helper.NpmTooling {
         public bool OpenBrowser { get; set; } = true;
 
         /// <summary>
+        /// Keep the development frontend alive between backend runs. Windows and Linux only.
+        /// The supervisor stops after NpmIdleTimeout without a connected backend.
+        /// </summary>
+        public bool NpmKeepAlive { get; set; } = false;
+
+        /// <summary>
+        /// Positive period to keep a persistent frontend after its last backend disconnects.
+        /// Ignored when NpmKeepAlive is false or in Production.
+        /// </summary>
+        public TimeSpan NpmIdleTimeout { get; set; } = TimeSpan.FromMinutes(30);
+
+        /// <summary>
         /// Server lifecycle and supervision logger.
         /// </summary>
         public ILogger ServerLogger { get; set; } = new Logger("SimpleW.Helper.NpmTooling.Server");

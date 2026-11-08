@@ -4,6 +4,8 @@
 
 ### feature
 
+- Add opt-in `NpmKeepAlive` development sessions on Windows and Linux, with authenticated local reconnection, bounded stdout/stderr history and a configurable `NpmIdleTimeout` (30 minutes by default).
+- Persistent sessions stop after their idle timeout; incompatible configurations are reported and take effect on a new session after the previous one expires.
 - Configure frontend paths and the API URL once in the `.csproj`, shared by local development and publication through application metadata.
 - Add `SimpleWNpmPublishPath` for the frontend destination and validate shared settings before publishing with `--no-build`.
 - Select the frontend mode with `NpmEnvironment`: `AutoDetect` (default) uses the application's publication marker independently of Debug/Release; `Development` and `Production` force a mode.

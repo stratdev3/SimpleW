@@ -17,22 +17,33 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// </summary>
         /// <param name="process">Started supervisor to assign before it launches npm.</param>
         public WindowsJob(Process process) {
-            _handle = CreateJobObject(IntPtr.Zero, null);
+            _handle = CreateHandle();
+            try {
+                if (!AssignProcessToJobObject(_handle, process.Handle)) {
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot protect the npm process tree with a Windows Job Object.");
+                }
+            }
+            catch { _handle.Dispose(); throw; }
+        }
 
-            if (_handle.IsInvalid) {
+        /// <summary>Creates a kill-on-close job, also used by the detached supervisor launcher.</summary>
+        internal static SafeFileHandle CreateHandle() {
+            SafeFileHandle handle = CreateJobObject(IntPtr.Zero, null);
+
+            if (handle.IsInvalid) {
+                handle.Dispose();
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             }
 
             try {
                 ExtendedLimitInformation information = new();
                 information.BasicLimitInformation.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-                if (!SetInformationJobObject(_handle, 9, ref information, (uint)Marshal.SizeOf<ExtendedLimitInformation>())
-                    || !AssignProcessToJobObject(_handle, process.Handle)
-                ) {
+                if (!SetInformationJobObject(handle, 9, ref information, (uint)Marshal.SizeOf<ExtendedLimitInformation>())) {
                     throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot protect the npm process tree with a Windows Job Object.");
                 }
             }
-            catch { _handle.Dispose(); throw; }
+            catch { handle.Dispose(); throw; }
+            return handle;
         }
 
         /// <summary>

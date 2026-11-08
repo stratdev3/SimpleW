@@ -69,6 +69,7 @@
     <None Include="buildTransitive\SimpleW.Helper.NpmTooling.props" Pack="true" PackagePath="buildTransitive/" />
     <None Include="buildTransitive\SimpleW.Helper.NpmTooling.targets" Pack="true" PackagePath="buildTransitive/" />
     <EmbeddedResource Include="Internal\supervisor.cjs" LogicalName="SimpleW.Helper.NpmTooling.supervisor.cjs" />
+    <EmbeddedResource Include="Internal\persistent-supervisor.cjs" LogicalName="SimpleW.Helper.NpmTooling.persistent-supervisor.cjs" />
   </ItemGroup>
 
 </Project>
