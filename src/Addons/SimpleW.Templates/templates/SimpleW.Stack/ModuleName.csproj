@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net9.0;net10.0;</TargetFrameworks>
+
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+
+    <!-- no useless ref -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+  </PropertyGroup>
+
+  <!-- NpmTooling Configuration -->
+  <PropertyGroup>
+    <SimpleWNpmSourcePath>client\</SimpleWNpmSourcePath>
+    <SimpleWNpmApiBaseUrl>/api</SimpleWNpmApiBaseUrl>
+  </PropertyGroup>
+
+  <!-- client files -->
+  <ItemGroup>
+    <None Include="client\public\**\*" Link="client\public\%(RecursiveDir)%(Filename)%(Extension)" TargetPath="client\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <None Include="client\src\**\*" Link="client\src\%(RecursiveDir)%(Filename)%(Extension)" TargetPath="client\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <None Include="client\index.html" Link="client\index.html" TargetPath="client\index.html" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <None Include="client\package.json" Link="client\package.json" TargetPath="client\package.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <None Include="client\package-lock.json" Link="client\package-lock.json" TargetPath="client\package-lock.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <None Include="client\vite.config.js" Link="client\vite.config.js" TargetPath="client\vite.config.js" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SimpleW" Version="26.1.1" />
+    <PackageReference Include="SimpleW.Helper.NpmTooling" Version="26.1.0-alpha.20261108-2340" />
+  </ItemGroup>
+
+</Project>

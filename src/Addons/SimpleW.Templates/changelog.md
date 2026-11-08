@@ -1,6 +1,14 @@
 # Changelog
 
 
+## Unreleased
+
+### feature
+
+- Add the `simplew-stack` project template (`SimpleW.Templates.Stack`), combining a SimpleW REST API with a Vue, Vue Router, Vuetify and Vite client.
+
+
+
 ## v26.1.0 - _(2026-08-29)_
 
 Maintenance: compatibility with SimpleW v26.1.x.

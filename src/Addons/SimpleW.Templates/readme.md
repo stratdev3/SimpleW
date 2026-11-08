@@ -42,6 +42,27 @@ cd MySimpleWApp
 dotnet run
 ```
 
+Create the Stack template with a SimpleW REST API and a Vue, Vue Router, Vuetify and Vite client :
+
+```sh
+dotnet new simplew-stack -n MySimpleWAppStack
+cd MySimpleWAppStack
+dotnet run --project MySimpleWAppStack.csproj --framework net10.0
+```
+
+These commands require the .NET 10 SDK, Node.js 22.12 or later, and npm on your `PATH`. NpmTooling installs missing client dependencies, starts Vite and opens the browser. The API listens on port `2015`.
+
+Publish the API and compiled client together :
+
+```sh
+dotnet publish MySimpleWAppStack.csproj -c Release --framework net10.0 -o ./publish
+dotnet ./publish/MySimpleWAppStack.dll
+```
+
+Deploy the whole `publish` directory, including `wwwroot`. The published application serves both the frontend and API; Node.js and npm are only needed during development and publication. The command above requires the .NET 10 runtime on the deployment machine.
+
+See the [Stack template documentation](https://simplew.net/addons/template-templates#simplew-stack) for the project layout and configuration.
+
 ## Changelog
 
 Detailed changes for each release are documented in the [CHANGELOG](https://github.com/stratdev3/SimpleW/blob/master/release.md).
