@@ -38,6 +38,11 @@ This approach keeps transport changes separate from business-logic changes and m
 Apply **the guides in chronological order**. **Do not skip an intermediate guide** when it matches your starting version, because a later guide assumes the earlier breaking changes have already been applied.
 
 
+### From v26.1.1 to v26.1.2
+
+The [v26.1.1 to v26.1.2 guide](./migrate-from-v26.1.1-to-v26.1.2.md) covers the separation of static-file RAM and HTTP caching, explicit cache activation and invalidation, the streaming threshold, the new custom-router fallback overload and trimming/NativeAOT diagnostics. It includes before/after configurations and the changes to protected-file caching and validators.
+
+
 ### From v26.1 to v26.1.1
 
 The [v26.1 to v26.1.1 guide](./migrate-from-v26.1-to-v26.1.1.md) covers the change from boolean module authorization callbacks to `AuthorizeResult`, the server-wide authentication challenge and optional per-response telemetry suppression.

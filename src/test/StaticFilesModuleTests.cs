@@ -13,7 +13,7 @@ namespace test {
     /// <summary>
     /// Tests for static content
     /// </summary>
-    public class StaticFilesModuleTests {
+    public partial class StaticFilesModuleTests {
 
         #region no_cache
 
@@ -272,7 +272,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 // options.AutoIndex = false; // default
             });
 
@@ -299,7 +301,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 // options.AutoIndex = false; // default
             });
 
@@ -326,7 +330,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 options.AutoIndex = true;
             });
 
@@ -361,7 +367,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 options.AutoIndex = true;
             });
 
@@ -375,7 +383,8 @@ namespace test {
             // asserts
             Check.That(response.StatusCode).Is(HttpStatusCode.OK);
             Check.That(response.Content.Headers.Contains("Last-Modified")).IsTrue();
-            Check.That(response.Headers?.CacheControl?.MaxAge).IsNotNull();
+            Check.That(response.Headers.CacheControl?.NoCache ?? false).IsTrue();
+            Check.That(response.Headers.CacheControl?.MaxAge).IsNull();
             Check.That(response.Headers?.ETag?.Tag).IsNotNull();
 
             // dispose
@@ -606,7 +615,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 options.AutoIndex = true;
             });
 
@@ -627,7 +638,8 @@ namespace test {
             // asserts
             Check.That(response2.StatusCode).Is(HttpStatusCode.NotModified);
             Check.That(response2.Content.Headers.Contains("Last-Modified")).IsTrue();
-            Check.That(response2.Headers?.CacheControl?.MaxAge).IsNotNull();
+            Check.That(response2.Headers.CacheControl?.NoCache ?? false).IsTrue();
+            Check.That(response2.Headers.CacheControl?.MaxAge).IsNull();
 
             // dispose
             await server.StopAsync();
@@ -642,7 +654,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 options.AutoIndex = true;
             });
 
@@ -663,7 +677,8 @@ namespace test {
             // asserts
             Check.That(response2.StatusCode).Is(HttpStatusCode.NotModified);
             Check.That(response2.Content.Headers.Contains("Last-Modified")).IsTrue();
-            Check.That(response2.Headers?.CacheControl?.MaxAge).IsNotNull();
+            Check.That(response2.Headers.CacheControl?.NoCache ?? false).IsTrue();
+            Check.That(response2.Headers.CacheControl?.MaxAge).IsNull();
 
             // dispose
             await server.StopAsync();
@@ -682,7 +697,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 options.AutoIndex = true;
             });
 
@@ -703,7 +720,8 @@ namespace test {
             // asserts
             Check.That(response2.StatusCode).Is(HttpStatusCode.OK);
             Check.That(response2.Content.Headers.Contains("Last-Modified")).IsTrue();
-            Check.That(response2.Headers?.CacheControl?.MaxAge).IsNotNull();
+            Check.That(response2.Headers.CacheControl?.NoCache ?? false).IsTrue();
+            Check.That(response2.Headers.CacheControl?.MaxAge).IsNull();
 
             // dispose
             await server.StopAsync();
@@ -718,7 +736,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 options.AutoIndex = true;
             });
 
@@ -739,7 +759,8 @@ namespace test {
             // asserts
             Check.That(response2.StatusCode).Is(HttpStatusCode.OK);
             Check.That(response2.Content.Headers.Contains("Last-Modified")).IsTrue();
-            Check.That(response2.Headers?.CacheControl?.MaxAge).IsNotNull();
+            Check.That(response2.Headers.CacheControl?.NoCache ?? false).IsTrue();
+            Check.That(response2.Headers.CacheControl?.MaxAge).IsNull();
 
             // dispose
             await server.StopAsync();
@@ -761,7 +782,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = path;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 //options.DefaultDocument = "index.html"; // default
             });
 
@@ -792,7 +815,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = path;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 options.DefaultDocument = "maintenance.html";
             });
 
@@ -832,7 +857,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = path;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
             });
 
             await server.StartAsync();
@@ -879,7 +906,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = path;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
             });
 
             await server.StartAsync();
@@ -926,7 +955,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = path;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
             });
 
             await server.StartAsync();
@@ -962,7 +993,9 @@ namespace test {
             server.UseStaticFilesModule(options => {
                 options.Path = path;
                 options.Prefix = "/files";
-                options.CacheTimeout = TimeSpan.FromDays(1);
+                options.MemoryCache.Enabled = true;
+                options.MemoryCache.WatchForChanges = true;
+                options.MemoryCache.Timeout = TimeSpan.FromDays(1);
                 configure?.Invoke(options);
             });
             return server;

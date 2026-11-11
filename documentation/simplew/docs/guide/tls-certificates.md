@@ -42,7 +42,8 @@ namespace Sample {
             server.UseStaticFilesModule(options => {
                 options.Path = @"C:\www\spa\";                  // serve your files located here
                 options.Prefix = "/";                           // to "/" endpoint
-                options.CacheTimeout = TimeSpan.FromDays(1);    // cached for 24h
+                options.MemoryCache.Enabled = true;             // enable cache for file
+                options.MemoryCache.WatchForChanges = true;     // refresh cache on file change
                 options.AutoIndex = true;                       // enable autoindex if no index.html exists in the directory
             });
 

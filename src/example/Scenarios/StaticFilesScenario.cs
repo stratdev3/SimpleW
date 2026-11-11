@@ -47,7 +47,11 @@ internal sealed class StaticFilesScenario : IScenario {
             options.Prefix = "/";
             options.DefaultDocument = "index.html";
             options.AutoIndex = true;
-            options.CacheTimeout = TimeSpan.FromMinutes(10);
+            options.MemoryCache.Enabled = true;
+            options.MemoryCache.WatchForChanges = true;
+            options.MemoryCache.Timeout = TimeSpan.FromMinutes(10);
+            // Browsers revalidate each reuse, independently of the server RAM lifetime.
+            options.HttpCache.Mode = StaticFilesHttpCacheMode.NoCache;
         });
 
         await ExampleServer.RunAsync(server, "http", arguments, cancellationToken).ConfigureAwait(false);

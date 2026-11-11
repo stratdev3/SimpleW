@@ -53,17 +53,25 @@ namespace SimpleW.Modules {
             public string Prefix { get; set; } = "/";
 
             /// <summary>
-            /// Cache file filter
+            /// Server-side memory cache options, independent of HTTP caching.
             /// </summary>
-            public string CacheFilter { get; set; } = "*";
+            public StaticFilesMemoryCacheOptions MemoryCache { get; set; } = new();
 
             /// <summary>
-            /// Cache timeout
+            /// Source files strictly larger than this size are streamed and cannot enter the memory cache.
+            /// Their compressed disk variants are also streamed, regardless of compressed size.
+            /// Default: 4 MiB. Null disables the size threshold; zero streams all nonempty files. Negative values are rejected.
             /// </summary>
-            public TimeSpan? CacheTimeout { get; set; }
+            public long? StreamFilesAboveBytes { get; set; } = 4 * 1024 * 1024;
 
             /// <summary>
-            /// If true, compressed gzip/Brotli variants are generated next to the source file and streamed from disk.
+            /// HTTP cache policy, independent of server-side storage. Resolved at module installation.
+            /// </summary>
+            public StaticFilesHttpCacheOptions HttpCache { get; set; } = new();
+
+            /// <summary>
+            /// If true, compressed gzip/Brotli variants are generated next to the source file.
+            /// They are streamed when the source exceeds StreamFilesAboveBytes, otherwise buffered for the response.
             /// ".br" or ".gz" is appended to the original file name.
             /// </summary>
             public bool CompressedDiskCache { get; set; } = false;
@@ -72,24 +80,6 @@ namespace SimpleW.Modules {
             /// Optional authorization callback. Return Allowed to continue, Challenge to request authentication, or Forbidden to deny.
             /// </summary>
             public Func<HttpSession, AuthorizeResult>? Authorize { get; set; }
-
-            /// <summary>
-            /// Maximum size (in bytes) of a single file allowed to be stored in memory cache.
-            /// Null means unlimited. (default 4MiB)
-            /// </summary>
-            public long? MaxCachedFileBytes { get; set; } = 4 * 1024 * 1024;
-
-            /// <summary>
-            /// Maximum total size (in bytes) of the in-memory file cache.
-            /// Null means unlimited. (default: 256 MiB)
-            /// </summary>
-            public long? MaxCacheTotalBytes { get; set; } = 256 * 1024 * 1024;
-
-            /// <summary>
-            /// Maximum number of entries in the in-memory file cache.
-            /// Null means unlimited. (default: 10_000)
-            /// </summary>
-            public int? MaxCacheEntries { get; set; } = 10_000;
 
             /// <summary>
             /// If true, serves a minimal directory listing when no default document exists.
@@ -120,19 +110,20 @@ namespace SimpleW.Modules {
                 if (string.IsNullOrWhiteSpace(Prefix)) {
                     throw new ArgumentException($"{nameof(StaticFilesOptions)}.{nameof(Prefix)} must not be null or empty.", nameof(Prefix));
                 }
-                if (string.IsNullOrWhiteSpace(CacheFilter)) {
-                    throw new ArgumentException($"{nameof(StaticFilesOptions)}.{nameof(CacheFilter)} must not be null or empty.", nameof(CacheFilter));
-                }
                 if (string.IsNullOrWhiteSpace(DefaultDocument)) {
                     throw new ArgumentException($"{nameof(StaticFilesOptions)}.{nameof(DefaultDocument)} must not be null or empty.", nameof(DefaultDocument));
                 }
 
+                ArgumentNullException.ThrowIfNull(HttpCache);
+                HttpCache.Validate();
+                ArgumentNullException.ThrowIfNull(MemoryCache);
+                MemoryCache.ValidateAndNormalize();
+                if (StreamFilesAboveBytes.HasValue && StreamFilesAboveBytes.Value < 0) {
+                    throw new ArgumentOutOfRangeException(nameof(StreamFilesAboveBytes), StreamFilesAboveBytes, "The streaming threshold must be nonnegative or null.");
+                }
+
                 Path = StaticFilesModule.NormalizePath(Path);
                 Prefix = SimpleWExtension.NormalizePrefix(Prefix);
-                CacheTimeout = (CacheTimeout.HasValue && CacheTimeout.Value > TimeSpan.Zero) ? CacheTimeout : null;
-                MaxCachedFileBytes = (MaxCachedFileBytes.HasValue && MaxCachedFileBytes.Value > 0) ? MaxCachedFileBytes : null;
-                MaxCacheTotalBytes = (MaxCacheTotalBytes.HasValue && MaxCacheTotalBytes.Value > 0) ? MaxCacheTotalBytes : null;
-                MaxCacheEntries = (MaxCacheEntries.HasValue && MaxCacheEntries.Value > 0) ? MaxCacheEntries : null;
 
                 return this;
             }
@@ -153,6 +144,16 @@ namespace SimpleW.Modules {
             /// Options
             /// </summary>
             private readonly StaticFilesOptions _options;
+
+            /// <summary>
+            /// Default Cache Policy
+            /// </summary>
+            private StaticFilesHttpCachePolicy _httpCache;
+
+            /// <summary>
+            /// AutoIndex Cache Policy
+            /// </summary>
+            private StaticFilesHttpCachePolicy _autoIndexHttpCache;
 
             /// <summary>
             /// Watcher when cache is enabled
@@ -196,8 +197,8 @@ namespace SimpleW.Modules {
 
             /// <summary>
             /// Add static content
-            /// The timeout parameter control how long the content is cached (null or 0 mean no cache at all)
-            /// When cache, there is an underlying file watcher to refresh cache on file change
+            /// MemoryCache.Enabled controls server-side caching independently of the HTTP policy.
+            /// WatchForChanges and Timeout independently control invalidation.
             /// </summary>
             /// <param name="options"></param>
             public StaticFilesModule(StaticFilesOptions options) {
@@ -209,12 +210,17 @@ namespace SimpleW.Modules {
             /// </summary>
             /// <param name="server"></param>
             public void Install(SimpleWServer server) {
+                ArgumentNullException.ThrowIfNull(_options.HttpCache);
+                bool hasAuthorization = _options.Authorize != null;
+                _httpCache = _options.HttpCache.Resolve(hasAuthorization);
+                _autoIndexHttpCache = new StaticFilesHttpCachePolicy(hasAuthorization ? "no-store" : "no-cache", AllowValidators: !hasAuthorization);
+
                 if (!Directory.Exists(_options.Path)) {
                     throw new DirectoryNotFoundException($"StaticFilesModule.Path '{_options.Path}' does not exist.");
                 }
 
-                // start watcher only if caching is enabled
-                if (_options.CacheTimeout.HasValue) {
+                // A timeout never implicitly enables content caching or filesystem watching.
+                if (_options.MemoryCache.Enabled && _options.MemoryCache.WatchForChanges) {
                     StartWatcher();
                 }
 
@@ -252,7 +258,7 @@ namespace SimpleW.Modules {
                 }
 
                 // HOT PATH : cache hit
-                if (_options.CacheTimeout.HasValue) {
+                if (_options.MemoryCache.Enabled) {
                     if (endsWithSlash) {
                         string dirKey = NormalizeDirKey(fullPath);
                         string defaultFile = Path.Combine(dirKey, _options.DefaultDocument);
@@ -406,7 +412,6 @@ namespace SimpleW.Modules {
 
             #region response
 
-
             /// <summary>
             /// ServeFileAsync
             /// </summary>
@@ -417,9 +422,7 @@ namespace SimpleW.Modules {
             private async ValueTask ServeFileAsync(HttpSession session, HttpRequest request, string filePath) {
 
                 // Cache ON (serve from cache first, fallback disk on miss)
-                if (_options.CacheTimeout.HasValue) {
-
-                    int cacheSeconds = (int)_options.CacheTimeout.Value.TotalSeconds;
+                if (_options.MemoryCache.Enabled) {
 
                     // 1) cache hit
                     if (_cache.TryGetValue(filePath, out CacheEntry? entry) && entry != null && !entry.IsExpired) {
@@ -440,17 +443,16 @@ namespace SimpleW.Modules {
 
                     // 304?
                     if (ShouldReturnNotModified(request, etag2, lastModified)) {
-                        await SendNotModifiedAsync(session, lastModified, etag2, cacheSeconds).ConfigureAwait(false);
+                        await SendNotModifiedAsync(session, lastModified, etag2).ConfigureAwait(false);
                         return;
                     }
 
-                    if (_options.MaxCachedFileBytes.HasValue && fi.Length > _options.MaxCachedFileBytes.Value) {
-                        if (await TrySendCompressedDiskFileAsync(session, request, fi, contentType, etag2, lastModified, cacheSeconds).ConfigureAwait(false)) {
+                    if (ShouldStreamFile(fi.Length)) {
+                        if (await TrySendCompressedDiskFileAsync(session, request, fi, contentType, etag2, lastModified).ConfigureAwait(false)) {
                             return;
                         }
 
-                        session.Response.AddHeader("ETag", etag2);
-                        await SendFileAsync(session, fi, contentType, lastModified, cacheSeconds).ConfigureAwait(false);
+                        await SendFileAsync(session, fi, contentType, lastModified, etag2).ConfigureAwait(false);
                         return;
                     }
 
@@ -472,14 +474,12 @@ namespace SimpleW.Modules {
                         await SendCacheEntryAsync(session, request, filePath, cachedEntry).ConfigureAwait(false);
                     }
                     else {
-                        session.Response.AddHeader("ETag", etag2);
-
                         await SendBytesAsync(
                             session,
                             contentType: contentType,
                             body: data.AsMemory(0, len),
                             lastModifiedUtc: lastModified,
-                            cacheSeconds: cacheSeconds
+                            etag: etag2
                         ).ConfigureAwait(false);
                     }
 
@@ -499,18 +499,44 @@ namespace SimpleW.Modules {
 
                 // 304?
                 if (ShouldReturnNotModified(request, etag3, lastModified2)) {
-                    await SendNotModifiedAsync(session, lastModified2, etag3, cacheSeconds: null).ConfigureAwait(false);
+                    await SendNotModifiedAsync(session, lastModified2, etag3).ConfigureAwait(false);
                     return;
                 }
 
-                if (await TrySendCompressedDiskFileAsync(session, request, fi2, ct2, etag3, lastModified2, cacheSeconds: null).ConfigureAwait(false)) {
+                if (await TrySendCompressedDiskFileAsync(session, request, fi2, ct2, etag3, lastModified2).ConfigureAwait(false)) {
                     return;
                 }
 
                 // 200
-                session.Response.AddHeader("ETag", etag3);
-                await SendFileAsync(session, fi2, ct2, lastModified2, cacheSeconds: null).ConfigureAwait(false);
+                await SendFileAsync(session, fi2, ct2, lastModified2, etag3).ConfigureAwait(false);
             }
+
+            /// <summary>
+            /// Apply the installed HTTP policy consistently, regardless of the content's storage.
+            /// </summary>
+            private void ApplyCacheHeaders(HttpSession session, DateTimeOffset lastModifiedUtc, string? etag, bool autoIndex = false) {
+                StaticFilesHttpCachePolicy policy = autoIndex ? _autoIndexHttpCache : _httpCache;
+                session.Response.AddHeader("Cache-Control", policy.CacheControl);
+                if (!policy.AllowValidators) {
+                    return;
+                }
+
+                session.Response.AddHeader("Last-Modified", lastModifiedUtc.UtcDateTime.ToString("r", CultureInfo.InvariantCulture));
+                if (!string.IsNullOrEmpty(etag)) {
+                    session.Response.AddHeader("ETag", etag);
+                }
+            }
+
+            /// <summary>
+            /// A source above the threshold must be streamed, including its compressed disk variants.
+            /// The same decision excludes its contents from the memory cache.
+            /// </summary>
+            private bool ShouldStreamFile(long sourceLength) => _options.StreamFilesAboveBytes.HasValue && sourceLength > _options.StreamFilesAboveBytes.Value;
+
+            /// <summary>
+            /// Expiration is absolute from insertion; null entries do not expire.
+            /// </summary>
+            private DateTimeOffset? GetMemoryCacheExpiration() => _options.MemoryCache.Timeout.HasValue ? DateTimeOffset.UtcNow + _options.MemoryCache.Timeout.Value : null;
 
             /// <summary>
             /// Send Bytes a 200
@@ -519,17 +545,16 @@ namespace SimpleW.Modules {
             /// <param name="contentType"></param>
             /// <param name="body"></param>
             /// <param name="lastModifiedUtc"></param>
-            /// <param name="cacheSeconds"></param>
+            /// <param name="etag"></param>
             /// <param name="disableCompression"></param>
+            /// <param name="autoIndex"></param>
             /// <returns></returns>
-            private async ValueTask SendBytesAsync(HttpSession session, string? contentType, ReadOnlyMemory<byte> body, DateTimeOffset lastModifiedUtc, int? cacheSeconds, bool disableCompression = false) {
+            private async ValueTask SendBytesAsync(HttpSession session, string? contentType, ReadOnlyMemory<byte> body, DateTimeOffset lastModifiedUtc, string? etag = null, bool disableCompression = false, bool autoIndex = false) {
                 long len = body.Length;
 
-                session.Response
-                       .AddHeader("Last-Modified", lastModifiedUtc.UtcDateTime.ToString("r", CultureInfo.InvariantCulture))
-                       .AddHeader("Cache-Control", (cacheSeconds.HasValue && cacheSeconds.Value > 0) ? $"public, max-age={cacheSeconds.Value}" : "no-cache");
+                ApplyCacheHeaders(session, lastModifiedUtc, etag, autoIndex);
 
-                if (session.Request.Method == "HEAD" || len == 0) {
+                if (session.Request.Method == "HEAD") {
                     if (contentType != null) {
                         session.Response.AddHeader("Content-Type", contentType);
                     }
@@ -556,48 +581,43 @@ namespace SimpleW.Modules {
             /// <param name="entry"></param>
             /// <returns></returns>
             private async ValueTask SendCacheEntryAsync(HttpSession session, HttpRequest request, string filePath, CacheEntry entry) {
-                int cacheSeconds = (int)_options.CacheTimeout!.Value.TotalSeconds;
-
                 // 304 ?
                 if (ShouldReturnNotModified(request, entry.Etag, entry.LastModifiedUtc)) {
-                    await SendNotModifiedAsync(session, entry.LastModifiedUtc, entry.Etag, cacheSeconds).ConfigureAwait(false);
+                    await SendNotModifiedAsync(session, entry.LastModifiedUtc, entry.Etag).ConfigureAwait(false);
                     return;
                 }
 
                 if (TrySelectCompression(request, entry, out HttpResponse.NegotiatedEncoding encoding)) {
                     if (entry.TryGetCompressed(encoding, out CompressedCacheEntry compressed)) {
-                        await SendCompressedBytesAsync(session, entry, compressed, cacheSeconds).ConfigureAwait(false);
+                        await SendCompressedBytesAsync(session, entry, compressed).ConfigureAwait(false);
                         return;
                     }
 
                     if (TryCreateCompressedCacheEntry(entry, encoding, out compressed)) {
                         TryCacheCompressedFile(filePath, entry, compressed);
-                        await SendCompressedBytesAsync(session, entry, compressed, cacheSeconds).ConfigureAwait(false);
+                        await SendCompressedBytesAsync(session, entry, compressed).ConfigureAwait(false);
                         return;
                     }
 
                     // Compression was negotiated but not beneficial; avoid recompressing in HttpResponse.
-                    session.Response.AddHeader("ETag", entry.Etag);
                     await SendBytesAsync(
                         session,
                         contentType: entry.ContentType,
                         body: entry.Data.AsMemory(0, entry.Length),
                         lastModifiedUtc: entry.LastModifiedUtc,
-                        cacheSeconds: cacheSeconds,
+                        etag: entry.Etag,
                         disableCompression: true
                     ).ConfigureAwait(false);
                     return;
                 }
 
                 // 200
-                session.Response.AddHeader("ETag", entry.Etag);
-
                 await SendBytesAsync(
                     session,
                     contentType: entry.ContentType,
                     body: entry.Data.AsMemory(0, entry.Length),
                     lastModifiedUtc: entry.LastModifiedUtc,
-                    cacheSeconds: cacheSeconds
+                    etag: entry.Etag
                 ).ConfigureAwait(false);
 
                 return;
@@ -609,13 +629,10 @@ namespace SimpleW.Modules {
             /// <param name="session"></param>
             /// <param name="entry"></param>
             /// <param name="compressed"></param>
-            /// <param name="cacheSeconds"></param>
             /// <returns></returns>
-            private async ValueTask SendCompressedBytesAsync(HttpSession session, CacheEntry entry, CompressedCacheEntry compressed, int cacheSeconds) {
+            private async ValueTask SendCompressedBytesAsync(HttpSession session, CacheEntry entry, CompressedCacheEntry compressed) {
+                ApplyCacheHeaders(session, entry.LastModifiedUtc, entry.Etag);
                 session.Response
-                       .AddHeader("ETag", entry.Etag)
-                       .AddHeader("Last-Modified", entry.LastModifiedUtc.UtcDateTime.ToString("r", CultureInfo.InvariantCulture))
-                       .AddHeader("Cache-Control", $"public, max-age={cacheSeconds}")
                        .AddHeader("Content-Encoding", ContentEncodingHeaderValue(compressed.Encoding))
                        .AddHeader("Vary", "Accept-Encoding");
 
@@ -628,7 +645,14 @@ namespace SimpleW.Modules {
             /// <summary>
             /// Try to serve a compressed variant stored next to the source file.
             /// </summary>
-            private async ValueTask<bool> TrySendCompressedDiskFileAsync(HttpSession session, HttpRequest request, FileInfo source, string contentType, string etag, DateTimeOffset lastModifiedUtc, int? cacheSeconds) {
+            /// <param name="session"></param>
+            /// <param name="request"></param>
+            /// <param name="source"></param>
+            /// <param name="contentType"></param>
+            /// <param name="etag"></param>
+            /// <param name="lastModifiedUtc"></param>
+            /// <returns></returns>
+            private async ValueTask<bool> TrySendCompressedDiskFileAsync(HttpSession session, HttpRequest request, FileInfo source, string contentType, string etag, DateTimeOffset lastModifiedUtc) {
                 if (!_options.CompressedDiskCache
                     || !string.Equals(request.Method, "GET", StringComparison.Ordinal)
                     || request.Headers.TryGetValue("Range", out _)
@@ -680,7 +704,7 @@ namespace SimpleW.Modules {
                 }
 
                 byte[]? body = null;
-                if (_options.MaxCachedFileBytes.HasValue && entry.File.Length <= _options.MaxCachedFileBytes.Value) {
+                if (!ShouldStreamFile(source.Length)) {
                     try {
                         body = await File.ReadAllBytesAsync(entry.File.FullName).ConfigureAwait(false);
                     }
@@ -689,10 +713,8 @@ namespace SimpleW.Modules {
                     }
                 }
 
+                ApplyCacheHeaders(session, lastModifiedUtc, etag);
                 session.Response
-                       .AddHeader("ETag", etag)
-                       .AddHeader("Last-Modified", lastModifiedUtc.UtcDateTime.ToString("r", CultureInfo.InvariantCulture))
-                       .AddHeader("Cache-Control", (cacheSeconds.HasValue && cacheSeconds.Value > 0) ? $"public, max-age={cacheSeconds.Value}" : "no-cache")
                        .AddHeader("Content-Encoding", ContentEncodingHeaderValue(entry.Encoding))
                        .AddHeader("Vary", "Accept-Encoding");
 
@@ -716,6 +738,12 @@ namespace SimpleW.Modules {
             /// <summary>
             /// Create a compressed disk variant and publish it atomically.
             /// </summary>
+            /// <param name="sourcePath"></param>
+            /// <param name="sourceLength"></param>
+            /// <param name="sourceLastModifiedUtc"></param>
+            /// <param name="cachePath"></param>
+            /// <param name="encoding"></param>
+            /// <returns></returns>
             private async Task<CompressedDiskEntry?> CreateCompressedDiskEntryAsync(string sourcePath, long sourceLength, DateTimeOffset sourceLastModifiedUtc, string cachePath, HttpResponse.NegotiatedEncoding encoding) {
                 string tempPath = cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try {
@@ -776,6 +804,9 @@ namespace SimpleW.Modules {
             /// <summary>
             /// Build the compressed disk cache path by appending the encoding extension to the source file.
             /// </summary>
+            /// <param name="source"></param>
+            /// <param name="encoding"></param>
+            /// <returns></returns>
             private static string CompressedDiskCacheFilePath(FileInfo source, HttpResponse.NegotiatedEncoding encoding) {
                 string extension = encoding == HttpResponse.NegotiatedEncoding.Brotli ? ".br" : ".gz";
                 return source.FullName + extension;
@@ -784,6 +815,8 @@ namespace SimpleW.Modules {
             /// <summary>
             /// Return true when the path is a compressed disk cache sidecar for an existing source file.
             /// </summary>
+            /// <param name="path"></param>
+            /// <returns></returns>
             private static bool IsCompressedDiskSidecar(string path) {
                 string? sourcePath = null;
                 if (path.EndsWith(".br", StringComparison.OrdinalIgnoreCase)) {
@@ -798,6 +831,10 @@ namespace SimpleW.Modules {
             /// <summary>
             /// Return the compressed disk cache file when it matches the source modification date.
             /// </summary>
+            /// <param name="path"></param>
+            /// <param name="sourceLastModifiedUtc"></param>
+            /// <param name="file"></param>
+            /// <returns></returns>
             private static bool TryGetCurrentCompressedDiskCacheFile(string path, DateTimeOffset sourceLastModifiedUtc, out FileInfo file) {
                 try {
                     file = new FileInfo(path);
@@ -816,13 +853,11 @@ namespace SimpleW.Modules {
             /// <param name="fi"></param>
             /// <param name="contentType"></param>
             /// <param name="lastModifiedUtc"></param>
-            /// <param name="cacheSeconds"></param>
+            /// <param name="etag"></param>
             /// <returns></returns>
-            private async ValueTask SendFileAsync(HttpSession session, FileInfo fi, string contentType, DateTimeOffset lastModifiedUtc, int? cacheSeconds) {
+            private async ValueTask SendFileAsync(HttpSession session, FileInfo fi, string contentType, DateTimeOffset lastModifiedUtc, string etag) {
 
-                session.Response
-                       .AddHeader("Last-Modified", lastModifiedUtc.UtcDateTime.ToString("r", CultureInfo.InvariantCulture))
-                       .AddHeader("Cache-Control", (cacheSeconds.HasValue && cacheSeconds.Value > 0) ? $"public, max-age={cacheSeconds.Value}" : "no-cache");
+                ApplyCacheHeaders(session, lastModifiedUtc, etag);
 
                 // headers only
                 if (session.Request.Method == "HEAD") {
@@ -833,9 +868,7 @@ namespace SimpleW.Modules {
                                  .ConfigureAwait(false);
                 }
                 // header + body file
-                else if (!session.Request.Headers.TryGetValue("Range", out _)
-                         && _options.MaxCachedFileBytes.HasValue
-                         && fi.Length <= _options.MaxCachedFileBytes.Value) {
+                else if (!session.Request.Headers.TryGetValue("Range", out _) && !ShouldStreamFile(fi.Length)) {
                     byte[] body = await File.ReadAllBytesAsync(fi.FullName).ConfigureAwait(false);
                     HttpResponse response = session.Response.Body(body, contentType);
                     if (_options.CompressedDiskCache) {
@@ -862,7 +895,7 @@ namespace SimpleW.Modules {
             private async ValueTask SendAutoIndexAsync(HttpSession session, HttpRequest request, string dirPath) {
 
                 // Cache ON ?
-                if (_options.CacheTimeout.HasValue) {
+                if (_options.MemoryCache.Enabled) {
                     if (_dirIndexCache.TryGetValue(dirPath, out DirIndexCacheEntry cached) && !cached.IsExpired) {
                         await SendAutoIndexCacheEntryAsync(session, request, cached).ConfigureAwait(false);
                         return;
@@ -925,11 +958,11 @@ namespace SimpleW.Modules {
                 byte[] html = Encoding.UTF8.GetBytes(sb.ToString());
 
                 // store HTML in directory index cache
-                if (_options.CacheTimeout.HasValue) {
+                if (_options.MemoryCache.Enabled) {
                     _dirIndexCache[dirPath] = new DirIndexCacheEntry(
                         Html: html,
                         Length: html.Length,
-                        ExpiresUtc: DateTimeOffset.UtcNow + _options.CacheTimeout.Value
+                        ExpiresUtc: GetMemoryCacheExpiration()
                     );
                 }
 
@@ -938,7 +971,7 @@ namespace SimpleW.Modules {
                     contentType: "text/html; charset=utf-8",
                     body: html,
                     lastModifiedUtc: DateTimeOffset.UtcNow,
-                    cacheSeconds: null
+                    autoIndex: true
                 ).ConfigureAwait(false);
             }
 
@@ -955,7 +988,7 @@ namespace SimpleW.Modules {
                             contentType: "text/html; charset=utf-8",
                             body: entry.Html.AsMemory(0, entry.Length),
                             lastModifiedUtc: DateTimeOffset.UtcNow,
-                            cacheSeconds: null
+                            autoIndex: true
                         ).ConfigureAwait(false);
                 return;
             }
@@ -992,22 +1025,12 @@ namespace SimpleW.Modules {
             /// <param name="session"></param>
             /// <param name="lastModifiedUtc"></param>
             /// <param name="etag"></param>
-            /// <param name="cacheSeconds"></param>
             /// <returns></returns>
-            private async ValueTask SendNotModifiedAsync(HttpSession session, DateTimeOffset lastModifiedUtc, string? etag, int? cacheSeconds) {
-
-                string cacheControl = (cacheSeconds.HasValue && cacheSeconds.Value > 0) 
-                                        ? $"public, max-age={cacheSeconds.Value}"
-                                        : "no-cache";
-
-                if (!string.IsNullOrEmpty(etag)) {
-                    session.Response.AddHeader("ETag", etag);
-                }
+            private async ValueTask SendNotModifiedAsync(HttpSession session, DateTimeOffset lastModifiedUtc, string? etag) {
+                ApplyCacheHeaders(session, lastModifiedUtc, etag);
 
                 await session.Response
                        .Status(304)
-                       .AddHeader("Last-Modified", lastModifiedUtc.UtcDateTime.ToString("r", CultureInfo.InvariantCulture))
-                       .AddHeader("Cache-Control", cacheControl)
                        .RemoveBody()
                        .SendAsync().ConfigureAwait(false);
             }
@@ -1117,28 +1140,26 @@ namespace SimpleW.Modules {
             /// Start File System Watcher
             /// </summary>
             private void StartWatcher() {
-                // best effort
+                FileSystemWatcher? watcher = null;
                 try {
-                    if (!Directory.Exists(_options.Path)) {
-                        return;
-                    }
+                    watcher = new FileSystemWatcher(_options.Path, "*");
+                    watcher.IncludeSubdirectories = true;
+                    watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.DirectoryName;
 
-                    _watcher = new FileSystemWatcher(_options.Path, _options.CacheFilter) {
-                        IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.DirectoryName
-                    };
+                    watcher.Changed += OnFsChanged;
+                    watcher.Created += OnFsChanged;
+                    watcher.Deleted += OnFsChanged;
+                    watcher.Renamed += OnFsRenamed;
+                    watcher.Error += OnWatcherError;
 
-                    _watcher.Changed += OnFsChanged;
-                    _watcher.Created += OnFsChanged;
-                    _watcher.Deleted += OnFsChanged;
-                    _watcher.Renamed += OnFsRenamed;
-                    _watcher.Error += OnWatcherError;
-
-                    _watcher.EnableRaisingEvents = true;
+                    watcher.EnableRaisingEvents = true;
+                    _watcher = watcher;
                 }
                 catch {
-                    // no watcher, no cache invalidation (cache expiry still works)
-                    _watcher = null;
+                    // Do not silently turn a requested watcher-only cache into a permanent cache.
+                    try { watcher?.Dispose(); }
+                    catch { }
+                    throw;
                 }
             }
 
@@ -1171,30 +1192,48 @@ namespace SimpleW.Modules {
             /// <param name="sender"></param>
             /// <param name="e"></param>
             private void OnFsRenamed(object sender, RenamedEventArgs e) {
-                if (!string.IsNullOrWhiteSpace(e.OldFullPath)) {
-                    lock (_cacheEvictionLock) {
-                        RemoveCacheEntryLocked(e.OldFullPath);
-                    }
+                InvalidatePathAndDescendants(e.OldFullPath);
+                InvalidatePathAndDescendants(e.FullPath);
+            }
 
-                    string? oldParent = Path.GetDirectoryName(e.OldFullPath);
-                    if (!string.IsNullOrEmpty(oldParent)) {
-                        _dirIndexCache.TryRemove(NormalizeDirKey(oldParent), out _);
-                    }
-
-                    InvalidateKind(e.OldFullPath);
+            /// <summary>
+            /// Invalidate a renamed path and its descendants, including cached missing destinations.
+            /// The old path no longer exists, so do not rely on filesystem probes to identify directories.
+            /// </summary>
+            /// <param name="path"></param>
+            private void InvalidatePathAndDescendants(string path) {
+                if (string.IsNullOrWhiteSpace(path)) {
+                    return;
                 }
 
-                if (!string.IsNullOrWhiteSpace(e.FullPath)) {
-                    lock (_cacheEvictionLock) {
-                        RemoveCacheEntryLocked(e.FullPath);
-                    }
-                    string? newParent = Path.GetDirectoryName(e.FullPath);
-                    if (!string.IsNullOrEmpty(newParent)) {
-                        _dirIndexCache.TryRemove(NormalizeDirKey(newParent), out _);
-                    }
+                path = NormalizeDirKey(path);
+                string prefix = path + Path.DirectorySeparatorChar;
+                StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-                    InvalidateKind(e.FullPath);
+                // Include the separator so renaming "assets" does not invalidate "assets-old".
+                bool Matches(string candidate) => PathComparer.Equals(candidate, path) || candidate.StartsWith(prefix, comparison);
+
+                lock (_cacheEvictionLock) {
+                    foreach (KeyValuePair<string, CacheEntry> entry in _cache) {
+                        if (Matches(entry.Key)) {
+                            RemoveCacheEntryLocked(entry.Key);
+                        }
+                    }
                 }
+
+                foreach (KeyValuePair<string, DirIndexCacheEntry> entry in _dirIndexCache) {
+                    if (Matches(entry.Key)) {
+                        _dirIndexCache.TryRemove(entry.Key, out _);
+                    }
+                }
+                foreach (KeyValuePair<string, KindCacheEntry> entry in _kindCache) {
+                    if (Matches(entry.Key)) {
+                        _kindCache.TryRemove(entry.Key, out _);
+                    }
+                }
+
+                // Preserve invalidation of the parent directory and its listing.
+                InvalidateKind(path);
             }
 
             /// <summary>
@@ -1219,7 +1258,16 @@ namespace SimpleW.Modules {
                 private CompressedCacheEntry? _deflate;
                 private CompressedCacheEntry? _brotli;
 
-                public CacheEntry(byte[] data, int length, string contentType, string etag, DateTimeOffset lastModifiedUtc, DateTimeOffset expiresUtc) {
+                /// <summary>
+                /// Constructor
+                /// </summary>
+                /// <param name="data"></param>
+                /// <param name="length"></param>
+                /// <param name="contentType"></param>
+                /// <param name="etag"></param>
+                /// <param name="lastModifiedUtc"></param>
+                /// <param name="expiresUtc"></param>
+                public CacheEntry(byte[] data, int length, string contentType, string etag, DateTimeOffset lastModifiedUtc, DateTimeOffset? expiresUtc) {
                     Data = data;
                     Length = length;
                     ContentType = contentType;
@@ -1238,9 +1286,9 @@ namespace SimpleW.Modules {
 
                 public DateTimeOffset LastModifiedUtc { get; }
 
-                public DateTimeOffset ExpiresUtc { get; }
+                public DateTimeOffset? ExpiresUtc { get; }
 
-                public bool IsExpired => DateTimeOffset.UtcNow >= ExpiresUtc;
+                public bool IsExpired => ExpiresUtc.HasValue && DateTimeOffset.UtcNow >= ExpiresUtc.Value;
 
                 public int TotalLength => Length + GetCompressedLength(HttpResponse.NegotiatedEncoding.Gzip)
                                                  + GetCompressedLength(HttpResponse.NegotiatedEncoding.Deflate)
@@ -1296,6 +1344,12 @@ namespace SimpleW.Modules {
             /// </summary>
             private sealed class CompressedCacheEntry {
 
+                /// <summary>
+                /// Constructor
+                /// </summary>
+                /// <param name="data"></param>
+                /// <param name="length"></param>
+                /// <param name="encoding"></param>
                 public CompressedCacheEntry(byte[] data, int length, HttpResponse.NegotiatedEncoding encoding) {
                     Data = data;
                     Length = length;
@@ -1329,8 +1383,8 @@ namespace SimpleW.Modules {
             /// <param name="Html"></param>
             /// <param name="Length"></param>
             /// <param name="ExpiresUtc"></param>
-            private readonly record struct DirIndexCacheEntry(byte[] Html, int Length, DateTimeOffset ExpiresUtc) {
-                public bool IsExpired => DateTimeOffset.UtcNow >= ExpiresUtc;
+            private readonly record struct DirIndexCacheEntry(byte[] Html, int Length, DateTimeOffset? ExpiresUtc) {
+                public bool IsExpired => ExpiresUtc.HasValue && DateTimeOffset.UtcNow >= ExpiresUtc.Value;
             }
 
             #endregion watcher and cache invalidation
@@ -1361,6 +1415,10 @@ namespace SimpleW.Modules {
                 encoding = HttpResponse.NegotiatedEncoding.None;
 
                 if (!string.Equals(request.Method, "GET", StringComparison.Ordinal)) {
+                    return false;
+                }
+                // HttpResponse evaluates byte ranges on the original cached representation.
+                if (request.Headers.TryGetValue("Range", out _)) {
                     return false;
                 }
                 if (entry.Length < HttpResponse.DefaultCompressionMinSize) {
@@ -1420,7 +1478,7 @@ namespace SimpleW.Modules {
             /// <param name="entry"></param>
             /// <returns></returns>
             private bool TryCacheCompressedFile(string filePath, CacheEntry rawEntry, CompressedCacheEntry entry) {
-                if (_options.MaxCacheTotalBytes.HasValue && entry.Length > _options.MaxCacheTotalBytes.Value) {
+                if (_options.MemoryCache.MaxTotalBytes.HasValue && entry.Length > _options.MemoryCache.MaxTotalBytes.Value) {
                     return false;
                 }
 
@@ -1433,8 +1491,8 @@ namespace SimpleW.Modules {
 
                     int delta = entry.Length - current.GetCompressedLength(entry.Encoding);
 
-                    if (_options.MaxCacheTotalBytes.HasValue && delta > 0) {
-                        while (_cacheBytes + delta > _options.MaxCacheTotalBytes.Value) {
+                    if (_options.MemoryCache.MaxTotalBytes.HasValue && delta > 0) {
+                        while (_cacheBytes + delta > _options.MemoryCache.MaxTotalBytes.Value) {
                             if (!EvictOneLocked(exceptKey: filePath)) {
                                 return false;
                             }
@@ -1471,6 +1529,7 @@ namespace SimpleW.Modules {
             /// <summary>
             /// Best-effort delete of a temporary file.
             /// </summary>
+            /// <param name="path"></param>
             private static void TryDeleteFile(string? path) {
                 if (string.IsNullOrWhiteSpace(path)) {
                     return;
@@ -1496,16 +1555,16 @@ namespace SimpleW.Modules {
             private bool TryCacheFile(string filePath, byte[] data, int len, string contentType, string etag, DateTimeOffset lastModifiedUtc, out CacheEntry entry) {
                 entry = null!;
 
-                // enforce MaxCachedFileBytes
-                if (_options.MaxCachedFileBytes.HasValue && len > _options.MaxCachedFileBytes.Value) {
+                // Files requiring streaming must never enter the memory cache.
+                if (ShouldStreamFile(len)) {
                     return false;
                 }
                 // if a single item is larger than total limit, never cache it
-                if (_options.MaxCacheTotalBytes.HasValue && len > _options.MaxCacheTotalBytes.Value) {
+                if (_options.MemoryCache.MaxTotalBytes.HasValue && len > _options.MemoryCache.MaxTotalBytes.Value) {
                     return false;
                 }
 
-                DateTimeOffset expires = DateTimeOffset.UtcNow + _options.CacheTimeout!.Value;
+                DateTimeOffset? expires = GetMemoryCacheExpiration();
                 CacheEntry newEntry = new(data, len, contentType, etag, lastModifiedUtc, expires);
 
                 lock (_cacheEvictionLock) {
@@ -1515,17 +1574,17 @@ namespace SimpleW.Modules {
                     long oldLength = oldEntry?.TotalLength ?? 0;
                     bool isUpdate = oldEntry != null;
 
-                    // enforce MaxCacheEntries
-                    if (_options.MaxCacheEntries.HasValue) {
-                        while (!isUpdate && _cache.Count >= _options.MaxCacheEntries.Value) {
+                    // enforce MemoryCache.MaxEntries
+                    if (_options.MemoryCache.MaxEntries.HasValue) {
+                        while (!isUpdate && _cache.Count >= _options.MemoryCache.MaxEntries.Value) {
                             if (!EvictOneLocked(exceptKey: filePath))
                                 return false;
                         }
                     }
 
-                    // enforce MaxCacheTotalBytes before adding cache
-                    if (_options.MaxCacheTotalBytes.HasValue) {
-                        while (_cacheBytes - oldLength + len > _options.MaxCacheTotalBytes.Value) {
+                    // enforce MemoryCache.MaxTotalBytes before adding cache
+                    if (_options.MemoryCache.MaxTotalBytes.HasValue) {
+                        while (_cacheBytes - oldLength + len > _options.MemoryCache.MaxTotalBytes.Value) {
                             if (!EvictOneLocked(exceptKey: filePath)) {
                                 return false;
                             }
@@ -1540,9 +1599,9 @@ namespace SimpleW.Modules {
                     _cache[filePath] = newEntry;
                     _cacheBytes += newEntry.TotalLength;
 
-                    // enforce MaxCacheTotalBytes after added cache
-                    if (_options.MaxCacheTotalBytes.HasValue) {
-                        while (_cacheBytes > _options.MaxCacheTotalBytes.Value) {
+                    // enforce MemoryCache.MaxTotalBytes after added cache
+                    if (_options.MemoryCache.MaxTotalBytes.HasValue) {
+                        while (_cacheBytes > _options.MemoryCache.MaxTotalBytes.Value) {
                             if (!EvictOneLocked(exceptKey: filePath)) {
                                 break;
                             }
@@ -1690,11 +1749,14 @@ namespace SimpleW.Modules {
             /// <param name="etag"></param>
             /// <param name="lastModifiedUtc"></param>
             /// <returns></returns>
-            private static bool ShouldReturnNotModified(HttpRequest request, string etag, DateTimeOffset lastModifiedUtc) {
+            private bool ShouldReturnNotModified(HttpRequest request, string etag, DateTimeOffset lastModifiedUtc) {
+                if (!_httpCache.AllowValidators) {
+                    return false;
+                }
 
-                // 1) If-None-Match first (priority)
-                if (IfNoneMatchHasMatch(request, etag)) {
-                    return true;
+                // If-None-Match takes precedence even when it does not match.
+                if (request.Headers.TryGetValue("If-None-Match", out _)) {
+                    return IfNoneMatchHasMatch(request, etag);
                 }
 
                 // 2) Fallback If-Modified-Since
@@ -1751,6 +1813,174 @@ namespace SimpleW.Modules {
 
         }
 
+        #region StaticFilesMemoryCacheOptions
+
+        /// <summary>
+        /// Server-side memory caching for static files, independent of HTTP caching.
+        /// Configure before installing the module.
+        /// </summary>
+        public sealed class StaticFilesMemoryCacheOptions {
+
+            /// <summary>
+            /// Enable server-side content caching. Default: false, independently of invalidation settings.
+            /// </summary>
+            public bool Enabled { get; set; } = false;
+
+            /// <summary>
+            /// Invalidate cached content on filesystem changes, including subdirectories.
+            /// Only starts a watcher when Enabled is true. Default: false.
+            /// </summary>
+            public bool WatchForChanges { get; set; } = false;
+
+            /// <summary>
+            /// Absolute entry lifetime from insertion. Null means no expiration.
+            /// A specified duration must be strictly positive, even when Enabled is false.
+            /// </summary>
+            public TimeSpan? Timeout { get; set; }
+
+            /// <summary>
+            /// Maximum cached file bytes in total, including compressed variants. Default: 256 MiB.
+            /// Null or nonpositive means unlimited. Does not include temporary response buffers or auxiliary caches.
+            /// </summary>
+            public long? MaxTotalBytes { get; set; } = 256 * 1024 * 1024;
+
+            /// <summary>
+            /// Maximum number of cached files. Default: 10,000. Null or nonpositive means unlimited.
+            /// </summary>
+            public int? MaxEntries { get; set; } = 10_000;
+
+            /// <summary>
+            /// Validate options
+            /// </summary>
+            /// <exception cref="ArgumentOutOfRangeException"></exception>
+            internal void ValidateAndNormalize() {
+                if (Timeout.HasValue && Timeout.Value <= TimeSpan.Zero) {
+                    throw new ArgumentOutOfRangeException(nameof(Timeout), Timeout, "Timeout must be strictly positive or null for no expiration.");
+                }
+
+                MaxTotalBytes = (MaxTotalBytes.HasValue && MaxTotalBytes.Value > 0) ? MaxTotalBytes : null;
+                MaxEntries = (MaxEntries.HasValue && MaxEntries.Value > 0) ? MaxEntries : null;
+            }
+
+        }
+
+        #endregion
+
+        #region StaticFilesHttpCacheMode
+
+        /// <summary>
+        /// HTTP cache policy for static files. Configure before installing the module.
+        /// Directory listings use their own no-cache/no-store policy.
+        /// </summary>
+        public sealed class StaticFilesHttpCacheOptions {
+
+            /// <summary>
+            /// Defaults to Auto. Independent of the server's memory cache timeout.
+            /// </summary>
+            public StaticFilesHttpCacheMode Mode { get; set; } = StaticFilesHttpCacheMode.Auto;
+
+            /// <summary>
+            /// Defaults to Auto. Has no effect in NoStore mode.
+            /// </summary>
+            public StaticFilesHttpCacheScope Scope { get; set; } = StaticFilesHttpCacheScope.Auto;
+
+            /// <summary>
+            /// Required only in MaxAge mode. Must be nonnegative and expressed in whole seconds.
+            /// </summary>
+            public TimeSpan? MaxAge { get; set; }
+
+            /// <summary>
+            /// Validate options
+            /// </summary>
+            /// <exception cref="ArgumentOutOfRangeException"></exception>
+            /// <exception cref="ArgumentException"></exception>
+            internal void Validate() {
+                if (!Enum.IsDefined(Mode)) {
+                    throw new ArgumentOutOfRangeException(nameof(Mode), Mode, "Unknown HTTP cache mode.");
+                }
+                if (!Enum.IsDefined(Scope)) {
+                    throw new ArgumentOutOfRangeException(nameof(Scope), Scope, "Unknown HTTP cache scope.");
+                }
+                if (Mode == StaticFilesHttpCacheMode.MaxAge) {
+                    if (!MaxAge.HasValue) {
+                        throw new ArgumentException("MaxAge is required in MaxAge mode.", nameof(MaxAge));
+                    }
+                    if (MaxAge.Value.Ticks < 0 || MaxAge.Value.Ticks % TimeSpan.TicksPerSecond != 0) {
+                        throw new ArgumentOutOfRangeException(nameof(MaxAge), MaxAge, "MaxAge must be nonnegative and expressed in whole seconds.");
+                    }
+                }
+                else if (MaxAge.HasValue) {
+                    throw new ArgumentException("MaxAge is only allowed in MaxAge mode.", nameof(MaxAge));
+                }
+            }
+
+            internal StaticFilesHttpCachePolicy Resolve(bool hasAuthorization) {
+                Validate();
+
+                StaticFilesHttpCacheMode mode = (Mode == StaticFilesHttpCacheMode.Auto)
+                                                    ? (hasAuthorization ? StaticFilesHttpCacheMode.NoStore : StaticFilesHttpCacheMode.NoCache)
+                                                    : Mode;
+
+                if (mode == StaticFilesHttpCacheMode.NoStore) {
+                    return new StaticFilesHttpCachePolicy("no-store", AllowValidators: false);
+                }
+
+                StaticFilesHttpCacheScope scope = Scope;
+                if (scope == StaticFilesHttpCacheScope.Auto) {
+                    if (hasAuthorization) {
+                        scope = StaticFilesHttpCacheScope.Private;
+                    }
+                    else if (mode == StaticFilesHttpCacheMode.MaxAge) {
+                        scope = StaticFilesHttpCacheScope.Public;
+                    }
+                }
+
+                string prefix = scope switch {
+                    StaticFilesHttpCacheScope.Public => "public, ",
+                    StaticFilesHttpCacheScope.Private => "private, ",
+                    _ => string.Empty
+                };
+                string directive = (mode == StaticFilesHttpCacheMode.MaxAge)
+                                        ? "max-age=" + (MaxAge!.Value.Ticks / TimeSpan.TicksPerSecond).ToString(CultureInfo.InvariantCulture)
+                                        : "no-cache";
+                return new StaticFilesHttpCachePolicy(prefix + directive, AllowValidators: true);
+            }
+        }
+
+        /// <summary>
+        /// Immutable policy resolved when the static files module is installed.
+        /// </summary>
+        internal readonly record struct StaticFilesHttpCachePolicy(string CacheControl, bool AllowValidators);
+
+        #endregion
+
+    }
+
+
+    /// <summary>
+    /// HTTP caching behavior, independent of server-side file storage.
+    /// </summary>
+    public enum StaticFilesHttpCacheMode {
+        /// <summary>NoStore when Authorize is configured; otherwise NoCache.</summary>
+        Auto,
+        /// <summary>Forbid HTTP storage and disable response validators and conditional 304 responses.</summary>
+        NoStore,
+        /// <summary>Require validation before reusing a stored response.</summary>
+        NoCache,
+        /// <summary>Allow reuse for the configured MaxAge before revalidation.</summary>
+        MaxAge
+    }
+
+    /// <summary>
+    /// Which HTTP caches may store a response. Ignored in NoStore mode.
+    /// </summary>
+    public enum StaticFilesHttpCacheScope {
+        /// <summary>Private with Authorize; otherwise Public for MaxAge and unspecified for NoCache.</summary>
+        Auto,
+        /// <summary>Allow private and shared HTTP caches.</summary>
+        Public,
+        /// <summary>Allow only private HTTP caches, such as the user's browser.</summary>
+        Private
     }
 
 }

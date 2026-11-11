@@ -243,7 +243,8 @@ class Program {
         server.UseStaticFilesModule(options => {
             options.Path = @"C:\www\";
             options.Prefix = "/";
-            options.CacheTimeout = TimeSpan.FromDays(1);
+            options.MemoryCache.Enabled = true;
+            options.MemoryCache.WatchForChanges = true;
         });
 
         // setup sse
