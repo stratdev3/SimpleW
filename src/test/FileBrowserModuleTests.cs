@@ -1499,7 +1499,7 @@ namespace test {
                 );
                 Check.That(dedicated.StatusCode).Is(HttpStatusCode.Accepted);
                 string dedicatedFile = Path.Combine(root, "dedicated", "nested", "file.txt");
-                await WaitUntilAsync(() => File.Exists(dedicatedFile));
+                await WaitForOperationCompletedAsync(client, server, dedicated);
                 Check.That(File.ReadAllText(dedicatedFile)).IsEqualTo("dedicated");
 
                 HttpResponseMessage here = await client.PostAsync(
@@ -1512,7 +1512,7 @@ namespace test {
                 );
                 Check.That(here.StatusCode).Is(HttpStatusCode.Accepted);
                 string hereFile = Path.Combine(root, "here.txt");
-                await WaitUntilAsync(() => File.Exists(hereFile));
+                await WaitForOperationCompletedAsync(client, server, here);
                 Check.That(File.ReadAllText(hereFile)).IsEqualTo("here");
             }
             finally {
@@ -1564,11 +1564,15 @@ namespace test {
             );
             Check.That(complete.StatusCode).Is(HttpStatusCode.Accepted);
 
-            using JsonDocument accepted = await ReadJsonAsync(complete);
+            await WaitForOperationCompletedAsync(client, server, complete);
+        }
+
+        private static async Task WaitForOperationCompletedAsync(HttpClient client, SimpleWServer server, HttpResponseMessage queuedResponse) {
+            using JsonDocument accepted = await ReadJsonAsync(queuedResponse);
             Guid operationId = accepted.RootElement.GetProperty("operationId").GetGuid();
 
-            // A 202 response only queues the replacement. Reading the destination
-            // before it completes can prevent File.Move from replacing it on Windows.
+            // A 202 response only queues the operation. An existing destination may
+            // still be open for writing or awaiting replacement until it completes.
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(3));
             while (true) {
                 using HttpResponseMessage response = await client.GetAsync(
@@ -1578,7 +1582,7 @@ namespace test {
                 using JsonDocument status = await ReadJsonAsync(response);
                 string? state = status.RootElement.GetProperty("state").GetString();
                 if (state is "completed" or "failed" or "cancelled") {
-                    Assert.True(state == "completed", $"Upload operation {operationId} did not complete: {status.RootElement.GetRawText()}");
+                    Assert.True(state == "completed", $"Operation {operationId} did not complete: {status.RootElement.GetRawText()}");
                     return;
                 }
                 await Task.Delay(25, timeout.Token);
