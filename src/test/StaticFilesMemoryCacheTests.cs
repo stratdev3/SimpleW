@@ -25,23 +25,27 @@ namespace test {
                 options.MemoryCache.Timeout = memory ? TimeSpan.FromMinutes(1) : null;
                 options.HttpCache.Mode = StaticFilesHttpCacheMode.MaxAge;
                 options.HttpCache.MaxAge = TimeSpan.FromMinutes(5);
-            }, async (server, client, _) => {
+            }, async (server, client, path) => {
                 for (int attempt = 0; attempt < 2; attempt++) {
                     using var response = await client.GetAsync(StaticUrl(server, "app.txt"));
                     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                    // HttpResponse.File advertises byte ranges; a buffered body does not.
-                    Assert.Equal(streamed, response.Headers.AcceptRanges.Contains("bytes"));
+                    Assert.Contains("bytes", response.Headers.AcceptRanges);
                     Assert.Equal(HttpCacheTestContent, await response.Content.ReadAsStringAsync());
                     AssertHttpCache(response, "public, max-age=300", validators: true);
                 }
-                if (streamed) {
-                    // After two reads, a large file must still use the file path, never the RAM cache.
+                {
+                    // Byte ranges work for streamed files and buffered or cached bodies alike.
                     using var request = new HttpRequestMessage(HttpMethod.Get, StaticUrl(server, "app.txt"));
                     request.Headers.Range = new RangeHeaderValue(0, 9);
                     using var response = await client.SendAsync(request);
                     Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
                     Assert.Equal(HttpCacheTestContent[..10], await response.Content.ReadAsStringAsync());
                 }
+                // Observe storage independently of HTTP headers: streamed files must not enter RAM cache.
+                string updated = "updated:" + HttpCacheTestContent;
+                File.WriteAllText(Path.Combine(path, "app.txt"), updated);
+                using var afterChange = await client.GetAsync(StaticUrl(server, "app.txt"));
+                Assert.Equal(memory && !streamed ? HttpCacheTestContent : updated, await afterChange.Content.ReadAsStringAsync());
             });
         }
 
@@ -89,7 +93,7 @@ namespace test {
             }, async (server, client, _) => {
                 using var response = await GetWithAcceptEncodingAsync(client, StaticUrl(server, "app.txt"), compressedDisk ? "gzip" : "identity");
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                Assert.DoesNotContain("bytes", response.Headers.AcceptRanges);
+                Assert.Contains("bytes", response.Headers.AcceptRanges);
                 Assert.Equal(HttpCacheTestContent, await ReadDecodedContentAsync(response));
                 if (compressedDisk) {
                     Assert.Contains("gzip", response.Content.Headers.ContentEncoding);
@@ -113,7 +117,7 @@ namespace test {
             }, async (server, client, _) => {
                 using var response = await client.GetAsync(StaticUrl(server, "app.txt"));
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                Assert.Equal(!empty, response.Headers.AcceptRanges.Contains("bytes"));
+                Assert.Contains("bytes", response.Headers.AcceptRanges);
                 Assert.Equal(empty ? "" : HttpCacheTestContent, await response.Content.ReadAsStringAsync());
             });
         }

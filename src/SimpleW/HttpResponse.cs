@@ -97,6 +97,11 @@ namespace SimpleW {
         private BodyKind _bodyKind;
 
         /// <summary>
+        /// Enables byte ranges for in-memory bodies on this response. Files always support ranges.
+        /// </summary>
+        private bool _bodyRangesEnabled;
+
+        /// <summary>
         /// Stores the body when BodyKind is Memory.
         /// </summary>
         private ReadOnlyMemory<byte> _bodyMemory;
@@ -690,6 +695,16 @@ namespace SimpleW {
         }
 
         /// <summary>
+        /// Enables byte ranges for in-memory GET responses with status 200.
+        /// File responses support ranges automatically. Reset() clears this option for the next request.
+        /// </summary>
+        /// <returns>The current response instance.</returns>
+        public HttpResponse EnableRanges() {
+            _bodyRangesEnabled = true;
+            return this;
+        }
+
+        /// <summary>
         /// Configures the compression policy for this response.
         /// </summary>
         /// <param name="mode">The compression mode.</param>
@@ -765,20 +780,33 @@ namespace SimpleW {
             ReadOnlyMemory<byte> bodyMem = ReadOnlyMemory<byte>.Empty;
             long bodyLength = 0;
 
-            if (_bodyKind == BodyKind.File) {
+            RangeDecision range = new(RangeDecisionKind.None);
+
+            if (_bodyKind == BodyKind.File || (_bodyRangesEnabled && _bodyKind != BodyKind.None && _statusCode == 200 && _session.Request.Method == "GET")) {
                 AddHeader("Accept-Ranges", "bytes");
-                RangeDecision range = EvaluateRange();
+                long totalLength = _bodyKind switch {
+                    BodyKind.File => _fileLength,
+                    BodyKind.Memory => _bodyMemory.Length,
+                    BodyKind.OwnedWriter => _ownedBodyWriter?.Length ?? 0,
+                    _ => _bodyLength
+                };
+                range = EvaluateRange(totalLength);
+
                 switch (range.Kind) {
 
                     case RangeDecisionKind.Ok:
-                        _fileRangeEnabled = true;
-                        _fileRangeStart = range.Start;
-                        _fileRangeLength = range.Length;
+                        if (_bodyKind == BodyKind.File) {
+                            _fileRangeEnabled = true;
+                            _fileRangeStart = range.Start;
+                            _fileRangeLength = range.Length;
+                        }
 
                         _statusCode = 206;
                         _statusText = DefaultStatusText(206);
+                        _customContentLength = null;
+                        _suppressContentLength = false;
 
-                        AddHeader("Content-Range", $"bytes {range.Start}-{(range.Start + range.Length - 1)}/{_fileLength}");
+                        AddHeader("Content-Range", $"bytes {range.Start}-{(range.Start + range.Length - 1)}/{totalLength}");
                         break;
 
                     case RangeDecisionKind.BadRequest:
@@ -786,7 +814,7 @@ namespace SimpleW {
                         break;
 
                     case RangeDecisionKind.NotSatisfiable:
-                        BuildRangeError(416, "Requested range not satisfiable", _fileLength);
+                        BuildRangeError(416, "Requested range not satisfiable", totalLength);
                         break;
 
                     case RangeDecisionKind.None:
@@ -828,6 +856,11 @@ namespace SimpleW {
                     break;
             }
 
+            if (range.Kind == RangeDecisionKind.Ok && _bodyKind != BodyKind.File) {
+                bodyMem = bodyMem.Slice((int)range.Start, (int)range.Length);
+                bodyLength = range.Length;
+            }
+
             // negotiate/compress (optional)
             PooledBufferWriter? compressedWriter = null;
             ArraySegment<byte> compressedSeg = default;
@@ -843,6 +876,7 @@ namespace SimpleW {
                                      || _statusCode == 204;
 
             bool canCompressBody = bodyLength > 0
+                                   && range.Kind != RangeDecisionKind.Ok
                                    && _bodyKind != BodyKind.File
                                    && !_customContentLength.HasValue
                                    && !statusForbidsBody
@@ -1013,6 +1047,9 @@ namespace SimpleW {
                 else if (_bodyKind == BodyKind.Segment || _bodyKind == BodyKind.OwnedBuffer || _bodyKind == BodyKind.OwnedWriter) {
                     // array-backed body => 1 socket send (exception for https)
                     ArraySegment<byte> bodySeg = new ArraySegment<byte>(_bodyArray!, _bodyOffset, _bodyLength);
+                    if (range.Kind == RangeDecisionKind.Ok) {
+                        bodySeg = new ArraySegment<byte>(_bodyArray!, _bodyOffset + (int)range.Start, (int)range.Length);
+                    }
                     await _session.SendAsync(headerSeg, bodySeg).ConfigureAwait(false);
                 }
                 else {
@@ -1435,6 +1472,7 @@ namespace SimpleW {
         public void Reset() {
             _statusCode = 200;
             _statusText = "OK";
+            _bodyRangesEnabled = false;
 
             _contentType = null;
 
@@ -1990,12 +2028,12 @@ namespace SimpleW {
         #region range helpers
 
         /// <summary>
-        /// Evaluates the request Range header for the current file response.
+        /// Evaluates the request Range header against the complete body length.
         /// </summary>
         /// <returns>The evaluated range decision.</returns>
-        private RangeDecision EvaluateRange() {
+        private RangeDecision EvaluateRange(long totalLength) {
 
-            if (_bodyKind != BodyKind.File) {
+            if (_bodyKind == BodyKind.None) {
                 return new(RangeDecisionKind.None);
             }
             if (_statusCode != 200) {
@@ -2013,7 +2051,7 @@ namespace SimpleW {
             // try parse range
             rawRange = rawRange.Trim();
 
-            if (_fileLength <= 0) {
+            if (totalLength <= 0) {
                 return new(RangeDecisionKind.NotSatisfiable);
             }
             if (!rawRange.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase)) {
@@ -2041,11 +2079,11 @@ namespace SimpleW {
                     return new(RangeDecisionKind.BadRequest);
                 }
 
-                if (suffixLength >= _fileLength) {
-                    return new(RangeDecisionKind.Ok, 0, _fileLength);
+                if (suffixLength >= totalLength) {
+                    return new(RangeDecisionKind.Ok, 0, totalLength);
                 }
 
-                return new(RangeDecisionKind.Ok, _fileLength - suffixLength, suffixLength);
+                return new(RangeDecisionKind.Ok, totalLength - suffixLength, suffixLength);
             }
 
             if (!long.TryParse(startPart, out long parsedStart) || parsedStart < 0) {
@@ -2054,22 +2092,22 @@ namespace SimpleW {
 
             // bytes=500-
             if (endPart.Length == 0) {
-                if (parsedStart >= _fileLength) {
+                if (parsedStart >= totalLength) {
                     return new(RangeDecisionKind.NotSatisfiable);
                 }
-                return new(RangeDecisionKind.Ok, parsedStart, _fileLength - parsedStart);
+                return new(RangeDecisionKind.Ok, parsedStart, totalLength - parsedStart);
             }
 
             if (!long.TryParse(endPart, out long parsedEnd) || parsedEnd < parsedStart) {
                 return new(RangeDecisionKind.BadRequest);
             }
 
-            if (parsedStart >= _fileLength) {
+            if (parsedStart >= totalLength) {
                 return new(RangeDecisionKind.NotSatisfiable);
             }
 
-            if (parsedEnd >= _fileLength) {
-                parsedEnd = _fileLength - 1;
+            if (parsedEnd >= totalLength) {
+                parsedEnd = totalLength - 1;
             }
             return new(RangeDecisionKind.Ok, parsedStart, (parsedEnd - parsedStart) + 1);
         }
@@ -2087,6 +2125,16 @@ namespace SimpleW {
             _statusCode = status;
             _statusText = message;
             _contentType = "text/plain; charset=utf-8";
+            _customContentLength = null;
+            _suppressContentLength = false;
+
+            // The range error replaces the supplied body with plain text.
+            for (int i = _headerCount - 1; i >= 0; i--) {
+                if (string.Equals(_headers[i].Name, "Content-Encoding", StringComparison.OrdinalIgnoreCase)) {
+                    _headers[i] = _headers[--_headerCount];
+                    _headers[_headerCount] = default;
+                }
+            }
 
             if (status == 416 && fullLength.HasValue) {
                 AddHeader("Content-Range", $"bytes */{fullLength.Value}");

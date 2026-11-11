@@ -126,6 +126,23 @@ public HttpResponse Body(ReadOnlyMemory<byte> body, IDisposable owner, string? c
 ```
 
 
+## Byte ranges
+
+In-memory bodies (`Body`, `Text`, `Html` and `Json`) ignore `Range` by default and do not automatically send `Accept-Ranges`. Call `EnableRanges()` on the response to enable single `Range: bytes=...` requests using the same parser as `File`:
+
+```csharp
+await session.Response.Body(data).EnableRanges().SendAsync();
+```
+
+The option can be set before or after the body and is cleared by `Reset()` for the next request. `File()` supports ranges automatically. The static files module explicitly enables ranges for buffered and cached files, including compressed variants; generated directory listings retain the default behavior.
+
+For memory bodies with ranges enabled, ranges apply to `GET` responses that would otherwise return `200`. These responses advertise `Accept-Ranges: bytes`. A valid range produces `206`, `Content-Range` and the partial `Content-Length`, without copying the complete body. Existing file handling is preserved.
+
+Closed ranges (`bytes=0-9`), open-ended ranges (`bytes=100-`) and suffixes (`bytes=-100`) are supported. The existing parser's rules are unchanged: unsatisfiable ranges return `416` with `Content-Range: bytes */N`; malformed or unsupported ranges return `400`. This extension does not add `If-Range` validation.
+
+Partial responses are not automatically compressed. If the application explicitly supplies an already-encoded body and `Content-Encoding`, offsets refer to those encoded bytes. A custom full `Content-Length` is recalculated when a range or range error changes the response body. An explicitly supplied body owner remains owned by the response and is disposed after sending.
+
+
 ## Text
 
 ```csharp

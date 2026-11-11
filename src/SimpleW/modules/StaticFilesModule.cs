@@ -565,6 +565,9 @@ namespace SimpleW.Modules {
                 }
                 else {
                     HttpResponse response = session.Response.Body(body, contentType);
+                    if (!autoIndex) {
+                        response.EnableRanges();
+                    }
                     if (disableCompression) {
                         response.NoCompression();
                     }
@@ -638,6 +641,7 @@ namespace SimpleW.Modules {
 
                 await session.Response
                              .Body(compressed.Data.AsMemory(0, compressed.Length), entry.ContentType)
+                             .EnableRanges()
                              .SendAsync()
                              .ConfigureAwait(false);
             }
@@ -721,6 +725,7 @@ namespace SimpleW.Modules {
                 if (body != null) {
                     await session.Response
                                  .Body(body, contentType)
+                                 .EnableRanges()
                                  .NoCompression()
                                  .SendAsync()
                                  .ConfigureAwait(false);
@@ -870,7 +875,7 @@ namespace SimpleW.Modules {
                 // header + body file
                 else if (!session.Request.Headers.TryGetValue("Range", out _) && !ShouldStreamFile(fi.Length)) {
                     byte[] body = await File.ReadAllBytesAsync(fi.FullName).ConfigureAwait(false);
-                    HttpResponse response = session.Response.Body(body, contentType);
+                    HttpResponse response = session.Response.Body(body, contentType).EnableRanges();
                     if (_options.CompressedDiskCache) {
                         response.NoCompression();
                     }
