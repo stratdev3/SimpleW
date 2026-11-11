@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v26.2.0 / Unreleased
 
 Initial release.
 

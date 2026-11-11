@@ -38,9 +38,9 @@ This approach keeps transport changes separate from business-logic changes and m
 Apply **the guides in chronological order**. **Do not skip an intermediate guide** when it matches your starting version, because a later guide assumes the earlier breaking changes have already been applied.
 
 
-### From v26.1.1 to v26.1.2
+### From v26.1.1 to v26.2.0
 
-The [v26.1.1 to v26.1.2 guide](./migrate-from-v26.1.1-to-v26.1.2.md) covers the separation of static-file RAM and HTTP caching, explicit cache activation and invalidation, the streaming threshold, the new custom-router fallback overload and trimming/NativeAOT diagnostics. It includes before/after configurations and the changes to protected-file caching and validators.
+The [v26.1.1 to v26.2.0 guide](./migrate-from-v26.1.1-to-v26.2.0.md) covers the separation of static-file RAM and HTTP caching, explicit cache activation and invalidation, the streaming threshold, the new custom-router fallback overload and trimming/NativeAOT diagnostics. It includes before/after configurations and the changes to protected-file caching and validators.
 
 
 ### From v26.1 to v26.1.1

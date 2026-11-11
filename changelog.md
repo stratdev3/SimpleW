@@ -8,6 +8,39 @@ Notes :
 - No long-term support or backports for major versions, just stick to the latest update.
 
 
+## v26.2.0 / Unreleased
+
+This release fixes bugs and improves static-file caching, routing and NativeAOT support.
+
+### feature
+
+- feature(SimpleW): separate static-file HTTP caching from server-side RAM caching with `StaticFilesHttpCacheOptions` and `StaticFilesMemoryCacheOptions`
+- feature(SimpleW): explicitly enable the RAM cache with `MemoryCache.Enabled`, independently select filesystem invalidation with `WatchForChanges` and/or expiration with `Timeout`, and support entries without expiration
+- feature(SimpleW): configure static-file HTTP storage, revalidation and freshness through `HttpCache.Mode`, `Scope` and `MaxAge`; protected modules default to `no-store`
+- feature(SimpleW): introduce `StreamFilesAboveBytes` as the source-file streaming threshold; larger files cannot enter the RAM cache and their compressed disk variants remain streamed regardless of compressed size
+- feature(SimpleW): add `SimpleWServer.MapExecutor()` overloads for method/path and method/host/path registration, plus `Router.MapFallback(HttpRouteExecutor)` and the corresponding `IRouter` member
+- feature(SimpleW): register built-in static-file, SSE, WebSocket and default not-found handlers as direct executors, avoiding reflection-based delegate adaptation for these handlers
+- feature(SimpleW): annotate reflection-based routing and controller discovery APIs with trimming and NativeAOT diagnostics
+
+### fix
+
+- fix(SimpleW): correct logged response durations when telemetry is disabled, including timing cleanup between requests and error-response handling (#462)
+- fix(SimpleW): give `If-None-Match` precedence over `If-Modified-Since` whenever present, preventing an incorrect `304` when the ETag differs but the date condition matches
+
+### breakingChange
+
+There is a [complete migration guide from v26.1.1 to v26.2.0](https://simplew.net/version/migrate-from-v26.1.1-to-v26.2.0.html).
+
+- Upgrade SimpleW and all SimpleW addons together to 26.2.x. Addon dependencies require SimpleW packages in the range `[26.2.0,26.3.0)`; 26.1.x packages cannot be mixed with this release.
+- Removed the flat static-file options `CacheTimeout`, `CacheFilter`, `MaxCachedFileBytes`, `MaxCacheTotalBytes` and `MaxCacheEntries`, without obsolete aliases. Use `MemoryCache.Enabled`, `MemoryCache.Timeout`, `MemoryCache.WatchForChanges`, `StreamFilesAboveBytes`, `MemoryCache.MaxTotalBytes` and `MemoryCache.MaxEntries` as described in the guide. Watch filters have no replacement: enabled watchers monitor all file names and subdirectories.
+- A timeout no longer enables RAM caching or starts a watcher but you need to explicity enable it with `MemoryCache.Enabled`.
+- RAM caching no longer produces `public, max-age=...`. The default HTTP policy is `no-cache` without `Authorize`, or `no-store` when an authorization callback is configured. Explicitly configure `HttpCache` to retain browser/shared-cache freshness. Auto-index responses remain `no-cache` without authorization and now use `no-store` with authorization.
+- In `NoStore` mode, static-file responses omit `ETag` and `Last-Modified`, ignore `If-None-Match` and `If-Modified-Since`, and no longer return conditional `304` responses. This does not disable server-side caching or compressed disk storage.
+- `StreamFilesAboveBytes = 0` now streams all nonempty source files; negative values are rejected. Use `null` to remove the threshold. Unlike the old per-file option, an unbounded threshold also allows buffering on uncached response paths. Source files above a finite threshold keep their compressed disk variants streamed even when compression makes those variants small.
+- Custom `IRouter` implementations must implement the new `MapFallback(HttpRouteExecutor executor)` overload and be rebuilt. The built-in `Router` already implements it.
+
+
+
 ## v26.1.1 / _(2026-09-26)_
 
 This maintenance release fixes and improves authorization and authentication challenges. The previous behavior blurred permission denial and authentication requests; explicit `AuthorizeResult` decisions now make it clear when to allow access, return 403, or start an authentication flow.

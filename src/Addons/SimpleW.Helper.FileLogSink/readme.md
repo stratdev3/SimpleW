@@ -28,10 +28,10 @@ Buffered file logging for SimpleW, with a bounded queue and one background write
 Add a package reference to your project:
 
 ```xml
-<PackageReference Include="SimpleW.Helper.FileLogSink" Version="26.1.0" />
+<PackageReference Include="SimpleW.Helper.FileLogSink" Version="26.2.0" />
 ```
 
-The addon depends on SimpleW 26.1.x and has no additional third-party dependencies.
+The addon depends on SimpleW 26.2.x and has no additional third-party dependencies.
 
 
 ## Getting started

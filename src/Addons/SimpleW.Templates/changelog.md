@@ -1,7 +1,9 @@
 # Changelog
 
 
-## Unreleased
+## v26.2.0 / Unreleased
+
+All project templates reference SimpleW 26.2.0 and matching addons. The Stack template uses the stable SimpleW.Helper.NpmTooling 26.2.0 package.
 
 ### feature
 

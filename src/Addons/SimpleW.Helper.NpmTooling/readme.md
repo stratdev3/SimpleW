@@ -44,7 +44,7 @@ Use this setup for development and deployment. `options.Environment` defaults to
 
 Regular builds write `SimpleW.Published=false`; `dotnet publish` writes `true`, regardless of Debug/Release. The marker stays with the binary if copied or launched directly from `bin`. A subsequent regular build restores `false`. Automatic publication detection is supported for the `dotnet publish` CLI; IDE publishing has not been verified.
 
-Development prerequisites: Node >= 22.12 and npm, available on the IDE's PATH. The module targets .NET 8, 9 and 10 and SimpleW 26.1.x. It supports frontends that produce static files; it does not host a Node SSR server in production.
+Development prerequisites: Node >= 22.12 and npm, available on the IDE's PATH. The module targets .NET 8, 9 and 10 and SimpleW 26.2.x. It supports frontends that produce static files; it does not host a Node SSR server in production.
 
 ## API address
 

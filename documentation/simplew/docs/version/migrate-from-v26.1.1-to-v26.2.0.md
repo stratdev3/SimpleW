@@ -1,13 +1,17 @@
-# SimpleW Migration Guide v26.1.1..v26.1.2
+# SimpleW Migration Guide v26.1.1..v26.2.0
 
 ## Status and scope
 
-SimpleW v26.1.2 introduces static-file cache API changes, direct route registration, the custom-router interface change and new trimming/AOT diagnostics.
+SimpleW v26.2.0 introduces static-file cache API changes, direct route registration, the custom-router interface change and new trimming/AOT diagnostics.
 
+
+## Package versions
+
+Upgrade the core library and all SimpleW addons to 26.2.x together. Addon dependencies accept versions in [26.2.0,26.3.0), so do not mix 26.1.x and 26.2.x packages. SimpleW.Templates 26.2.0 generates projects referencing SimpleW 26.2.0 and matching addons, including the stable SimpleW.Helper.NpmTooling 26.2.0 package for the Stack template.
 
 ## Quick reference
 
-| v26.1.1 | v26.1.2 |
+| v26.1.1 | v26.2.0 |
 | --- | --- |
 | Positive `CacheTimeout` enables RAM caching and a watcher | Set `MemoryCache.Enabled = true`; choose `WatchForChanges` and `Timeout` separately |
 | `CacheTimeout` also controls HTTP `max-age` | Configure `HttpCache` independently |

@@ -25,7 +25,7 @@ NpmTooling supports local development and deployment:
 
 | Usage | Requirements |
 | --- | --- |
-| SimpleW application | .NET 8, 9 or 10 and SimpleW 26.1.x. |
+| SimpleW application | .NET 8, 9 or 10 and SimpleW 26.2.x. |
 | Local development | Node.js 22.12 or later, npm, and an existing frontend with a `dev` script. |
 | Publication (build for deployment) | Node.js and npm on the publishing machine's `PATH`, and a frontend `build` script. |
 | Running the deployed application | Published static files and the module's `Production` mode. Node.js and npm are not needed on the deployment machine. |
