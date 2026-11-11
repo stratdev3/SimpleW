@@ -19,6 +19,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsWhiteSpace) || value.IndexOfAny(['\\', '?', '#']) >= 0) {
                 throw InvalidAddress();
             }
+
             _value = value;
             string path;
             if (value.StartsWith('/')) {

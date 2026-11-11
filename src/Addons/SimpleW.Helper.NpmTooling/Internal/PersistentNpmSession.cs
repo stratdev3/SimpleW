@@ -21,17 +21,19 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         private int _exitCode = -1;
         private Exception? _failure;
 
+        /// <summary>Gets whether the event pump has ended, including after a connection failure.</summary>
         public bool HasExited => Volatile.Read(ref _ended) != 0;
+        /// <summary>Gets the supervisor's reported exit code, or -1 if none was received.</summary>
         public int ExitCode => _exitCode;
 
         /// <summary>
-        /// Constructor
+        /// Restores saved frontend announcements and starts receiving supervisor events.
         /// </summary>
-        /// <param name="wire"></param>
-        /// <param name="greeting"></param>
-        /// <param name="logger"></param>
-        /// <param name="observe"></param>
-        /// <param name="log"></param>
+        /// <param name="wire">Authenticated connection whose ownership transfers to this session.</param>
+        /// <param name="greeting">Attach response containing announcements and discarded history counts.</param>
+        /// <param name="logger">Logger receiving live and replayed npm output.</param>
+        /// <param name="observe">Observer used to discover frontend URLs from output.</param>
+        /// <param name="log">Callback for supervision and history diagnostics.</param>
         private PersistentNpmSession(Wire wire, JsonElement greeting, ILogger logger, Action<string> observe, Action<string> log) {
             _wire = wire;
             foreach (JsonElement announcement in greeting.GetProperty("announcements").EnumerateArray())
@@ -41,6 +43,20 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             _pump = Task.Run(() => PumpAsync(logger, observe, log));
         }
 
+        /// <summary>
+        /// Reconnects to a compatible supervisor or starts one while holding the project's launch lock.
+        /// Dependencies are checked only when a new session is needed; active incompatible sessions are rejected.
+        /// </summary>
+        /// <param name="toolchain">Resolved Node executable and npm CLI paths.</param>
+        /// <param name="source">Frontend source directory used to identify the session.</param>
+        /// <param name="arguments">Arguments passed to the npm CLI.</param>
+        /// <param name="environment">Environment overrides for the frontend process.</param>
+        /// <param name="options">Logging and persistent session settings.</param>
+        /// <param name="observe">Observer receiving frontend output for address discovery.</param>
+        /// <param name="install">Callback that checks and installs dependencies before a new launch.</param>
+        /// <param name="log">Callback for supervision diagnostics.</param>
+        /// <param name="token">Cancellation token for locking, launch and connection.</param>
+        /// <returns>An attached session whose disposal disconnects only this backend.</returns>
         internal static async Task<PersistentNpmSession> ConnectOrStartAsync(NodeToolchain toolchain, string source,
             IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, NpmOptions options,
             Action<string> observe, Func<Task> install, Action<string> log, CancellationToken token) {
@@ -95,6 +111,13 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// <summary>
         /// Attaches to a compatible session; an incompatible session must expire on its own.
         /// </summary>
+        /// <param name="state">Stored endpoint, identity and authentication information.</param>
+        /// <param name="fingerprint">Configuration fingerprint required for reconnection.</param>
+        /// <param name="logger">Logger receiving frontend output after attachment.</param>
+        /// <param name="observe">Observer receiving frontend announcements and output.</param>
+        /// <param name="log">Callback for supervision diagnostics.</param>
+        /// <param name="token">Cancellation token for connection and authentication.</param>
+        /// <returns>The attached session, or null if the endpoint is absent after its launch lease expires.</returns>
         private static async Task<PersistentNpmSession?> AttachAsync(PersistentNpmState state, string fingerprint,
             ILogger logger, Action<string> observe, Action<string> log, CancellationToken token) {
             Wire? wire;
@@ -124,6 +147,13 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             finally { if (!transferred) wire.Dispose(); }
         }
 
+        /// <summary>Runs the short-lived Linux launcher, allowing its detached supervisor to survive cancellation.</summary>
+        /// <param name="node">Node executable path.</param>
+        /// <param name="script">Extracted persistent supervisor script path.</param>
+        /// <param name="state">Session metadata file passed to the supervisor.</param>
+        /// <param name="directory">Frontend working directory.</param>
+        /// <param name="token">Cancellation token for waiting on the launcher.</param>
+        /// <returns>A task that completes when the launcher exits successfully.</returns>
         private static async Task LaunchUnixAsync(string node, string script, string state, string directory, CancellationToken token) {
             ProcessStartInfo info = new(node) {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = directory,
@@ -148,6 +178,11 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             }
         }
 
+        /// <summary>Receives ordered output and lifecycle events, recording connection failures and the final exit code.</summary>
+        /// <param name="logger">Logger receiving npm stdout and stderr.</param>
+        /// <param name="observe">Observer receiving output before history prefixes are added.</param>
+        /// <param name="log">Callback reporting gaps in delivered output.</param>
+        /// <returns>A task representing the event stream lifetime.</returns>
         private async Task PumpAsync(ILogger logger, Action<string> observe, Action<string> log) {
             long lastSequence = 0;
             try {
@@ -180,11 +215,16 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             }
         }
 
+        /// <summary>Waits for the event stream to end and propagates any recorded supervision failure.</summary>
+        /// <param name="token">Cancellation token for this wait; cancellation does not disconnect the session.</param>
+        /// <returns>A task that completes when event processing ends.</returns>
         public async Task WaitAsync(CancellationToken token) {
             await _pump.WaitAsync(token).ConfigureAwait(false);
             if (_failure != null) throw _failure;
         }
 
+        /// <summary>Disconnects this backend and briefly drains its event pump without stopping the persistent frontend.</summary>
+        /// <returns>A task that completes after local cleanup or the bounded drain timeout.</returns>
         public async ValueTask DisposeAsync() {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             _cancellation.Cancel();
@@ -203,12 +243,18 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             private readonly StreamWriter _writer;
             private int _disposed;
 
+            /// <summary>Wraps an owned transport in UTF-8 readers and newline-delimited JSON writers.</summary>
+            /// <param name="stream">Connected pipe or socket stream owned by this transport.</param>
             private Wire(Stream stream) {
                 _stream = stream;
                 _reader = new(stream, new UTF8Encoding(false, true), false, 4096, leaveOpen: true);
                 _writer = new(stream, new UTF8Encoding(false), 4096, leaveOpen: true) { NewLine = "\n" };
             }
 
+            /// <summary>Connects to a Windows named pipe or Unix socket without treating a busy endpoint as stale.</summary>
+            /// <param name="endpoint">Platform-specific local endpoint from the session store.</param>
+            /// <param name="token">Cancellation token for opening the transport.</param>
+            /// <returns>A connected transport, or null when the endpoint is absent or its Unix connection is refused.</returns>
             internal static async Task<Wire?> TryOpenAsync(string endpoint, CancellationToken token) {
                 if (OperatingSystem.IsWindows()) {
                     NamedPipeClientStream pipe = new(".", endpoint[@"\\.\pipe\".Length..], PipeDirection.InOut, PipeOptions.Asynchronous);
@@ -238,11 +284,19 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                 catch { socket.Dispose(); throw; }
             }
 
+            /// <summary>Serializes and flushes one newline-delimited protocol message.</summary>
+            /// <typeparam name="T">Message payload type.</typeparam>
+            /// <param name="message">Payload serialized with the supervisor's JSON naming convention.</param>
+            /// <param name="token">Cancellation token for writing and flushing.</param>
+            /// <returns>A task that completes when the message is flushed.</returns>
             internal async Task SendAsync<T>(T message, CancellationToken token) {
                 await _writer.WriteLineAsync(JsonSerializer.Serialize(message, PersistentNpmStore.Json).AsMemory(), token).ConfigureAwait(false);
                 await _writer.FlushAsync(token).ConfigureAwait(false);
             }
 
+            /// <summary>Reads one JSON frame, rejecting a closed connection or an oversized completed line.</summary>
+            /// <param name="token">Cancellation token for reading the next line.</param>
+            /// <returns>The parsed protocol message.</returns>
             internal async Task<JsonElement> ReadAsync(CancellationToken token) {
                 string line = await _reader.ReadLineAsync(token).ConfigureAwait(false)
                     ?? throw new EndOfStreamException("The npm supervisor closed the connection.");
@@ -250,12 +304,17 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                 return JsonSerializer.Deserialize<JsonElement>(line);
             }
 
+            /// <summary>Closes the owned stream once, interrupting pending reads without disposing their active reader.</summary>
             public void Dispose() {
                 if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
                 // Closing the stream interrupts pending reads. Do not dispose StreamReader while a read is active.
                 _stream.Dispose();
             }
 
+            /// <summary>Checks native pipe availability so a connection timeout can be distinguished from a missing pipe.</summary>
+            /// <param name="name">Full Windows named pipe path.</param>
+            /// <param name="timeout">Maximum native wait in milliseconds.</param>
+            /// <returns>True if an instance is available; otherwise the last Win32 error describes the failure.</returns>
             [DllImport("kernel32.dll", EntryPoint = "WaitNamedPipeW", CharSet = CharSet.Unicode, SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
             private static extern bool WaitNamedPipe(string name, uint timeout);

@@ -9,12 +9,40 @@ namespace SimpleW.Helper.NpmTooling.Internal {
     /// Manages frontend startup, readiness and shutdown for one SimpleW development server.
     /// </summary>
     internal sealed class DevelopmentServer {
+
+        /// <summary>
+        /// SimplerWServer
+        /// </summary>
         private readonly SimpleWServer _server;
+
+        /// <summary>
+        /// Options
+        /// </summary>
         private readonly NpmOptions _options;
+
+        /// <summary>
+        /// Address
+        /// </summary>
         private readonly ApiAddress _api;
+
+        /// <summary>
+        /// Source
+        /// </summary>
         private readonly string _source;
+
+        /// <summary>
+        /// Origin
+        /// </summary>
         private string? _origin;
+
+        /// <summary>
+        /// Cancel Token
+        /// </summary>
         private CancellationTokenSource? _cancellation;
+
+        /// <summary>
+        /// Lifetime
+        /// </summary>
         private Task? _lifetime;
 
         /// <summary>
@@ -100,6 +128,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                     ["VITE_SIMPLEW_API_URL"] = apiUrl,
                     ["NODE_ENV"] = "development"
                 };
+                // Check direct dependencies and, when enabled, install them with bounded lifetime and owned process cleanup.
                 async Task InstallAsync() {
                     if (!DependenciesMissing()) return;
                     if (!_options.InstallDependencies) {
@@ -130,6 +159,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                     : $"npm run {_options.Script} in {_source}; API: {apiUrl}");
                 FrontendAddressDiscovery discovery = new();
                 await using INpmSession client = await StartClientAsync().ConfigureAwait(false);
+                // Select persistent attachment or an owned process while sharing dependency preparation and output discovery.
                 async Task<INpmSession> StartClientAsync() {
                     if (_options.NpmKeepAlive) {
                         return await PersistentNpmSession.ConnectOrStartAsync(toolchain, _source, arguments,

@@ -19,6 +19,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         internal string Endpoint { get; }
         internal string ScriptPath { get; }
 
+        /// <summary>Resolves the project's session paths and creates the per-user runtime directories.</summary>
+        /// <param name="source">Frontend source directory used to derive a stable session identity.</param>
         internal PersistentNpmStore(string source) {
             Source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
             // Keep this normalization and root selection identical to persistent-supervisor.cjs.
@@ -49,8 +51,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// <summary>
         /// Serializes backend launch/replacement, including dependency installation.
         /// </summary>
-        /// <param name="token"></param>
-        /// <returns></returns>
+        /// <param name="token">Cancellation token used while retrying acquisition of the exclusive lock.</param>
+        /// <returns>The open lock file; dispose it to allow another backend to launch or replace the session.</returns>
         internal async Task<FileStream> LockAsync(CancellationToken token) {
             string path = Path.Combine(DirectoryPath, "launch.lock");
             while (true) {
@@ -65,6 +67,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             }
         }
 
+        /// <summary>Reads session metadata and validates its project, endpoint and protocol before reuse.</summary>
+        /// <returns>The stored state, or null if the session file does not exist.</returns>
         internal PersistentNpmState? Read() {
             RejectLink(StatePath);
             if (!File.Exists(StatePath)) {
@@ -80,8 +84,11 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             return state;
         }
 
+        /// <summary>Serializes session metadata and replaces the state file through a temporary file.</summary>
+        /// <param name="state">Launch configuration and authentication information to persist.</param>
         internal void Write(PersistentNpmState state) => WritePrivate(StatePath, JsonSerializer.Serialize(state, Json));
 
+        /// <summary>Extracts the embedded supervisor once or verifies that the existing cached script is unchanged.</summary>
         internal void EnsureScript() {
             RejectLink(ScriptPath);
             if (File.Exists(ScriptPath)) {
@@ -106,6 +113,12 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             finally { File.Delete(temporary); }
         }
 
+        /// <summary>Hashes the launch settings, package manifests and supervisor source to detect incompatible sessions.</summary>
+        /// <param name="toolchain">Resolved Node executable and npm CLI paths.</param>
+        /// <param name="arguments">Ordered npm CLI arguments.</param>
+        /// <param name="environment">Frontend environment overrides, sorted by key before hashing.</param>
+        /// <param name="idleTimeout">Configured lifetime without an attached backend.</param>
+        /// <returns>A lowercase SHA-256 fingerprint of the session configuration.</returns>
         internal string Fingerprint(
             NodeToolchain toolchain,
             IReadOnlyList<string> arguments,
@@ -113,6 +126,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             string> environment,
             TimeSpan idleTimeout
         ) {
+            // Include both file contents and absence in the configuration identity.
             string FileHash(string name) {
                 string path = Path.Combine(Source, name);
                 return File.Exists(path) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) : "missing";
@@ -127,6 +141,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             }, Json));
         }
 
+        /// <summary>Rejects a linked directory and creates it, enforcing owner-only permissions on Unix.</summary>
+        /// <param name="path">Runtime directory to create or validate.</param>
         private static void EnsurePrivateDirectory(string path) {
             RejectLink(path);
             if (OperatingSystem.IsWindows()) {
@@ -138,12 +154,18 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             }
         }
 
+        /// <summary>Rejects an existing file or directory marked as a reparse point.</summary>
+        /// <param name="path">Runtime path to inspect.</param>
+        /// <exception cref="IOException">The existing path is a symbolic link or another reparse point.</exception>
         private static void RejectLink(string path) {
             if ((File.Exists(path) || Directory.Exists(path)) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) {
                 throw new IOException($"Persistent npm runtime path must not be a symbolic link: {path}");
             }
         }
 
+        /// <summary>Writes UTF-8 text through a temporary file with owner-only Unix permissions, then replaces the destination.</summary>
+        /// <param name="path">Destination file, which must not be an existing link.</param>
+        /// <param name="value">Text to persist without a UTF-8 byte order mark.</param>
         private static void WritePrivate(string path, string value) {
             RejectLink(path);
             string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -157,6 +179,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             finally { File.Delete(temporary); }
         }
 
+        /// <summary>Reads the persistent supervisor JavaScript embedded in the helper assembly.</summary>
+        /// <returns>The complete script source used for extraction and integrity checks.</returns>
         private static string ReadScript() {
             using Stream stream = typeof(PersistentNpmStore).Assembly.GetManifestResourceStream("SimpleW.Helper.NpmTooling.persistent-supervisor.cjs")
                   ?? throw new InvalidOperationException("Missing persistent npm supervisor.");
@@ -164,24 +188,27 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             return reader.ReadToEnd();
         }
 
+        /// <summary>Computes a stable SHA-256 digest from UTF-8 text.</summary>
+        /// <param name="value">Text used for a path identity, integrity check or configuration fingerprint.</param>
+        /// <returns>The digest as lowercase hexadecimal characters.</returns>
         private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
     }
 
     /// <summary>
     /// Launch configuration and authentication information; never written to application logs.
     /// </summary>
-    /// <param name="Protocol"></param>
-    /// <param name="Session"></param>
-    /// <param name="Token"></param>
-    /// <param name="Fingerprint"></param>
-    /// <param name="Source"></param>
-    /// <param name="Endpoint"></param>
-    /// <param name="Node"></param>
-    /// <param name="NpmCli"></param>
-    /// <param name="Arguments"></param>
-    /// <param name="Environment"></param>
-    /// <param name="IdleMilliseconds"></param>
-    /// <param name="LaunchDeadline"></param>
+    /// <param name="Protocol">Local supervision protocol version.</param>
+    /// <param name="Session">Unique identity for this supervisor instance.</param>
+    /// <param name="Token">Secret token required to authenticate local clients.</param>
+    /// <param name="Fingerprint">Hash used to check reconnection compatibility.</param>
+    /// <param name="Source">Absolute frontend working directory.</param>
+    /// <param name="Endpoint">Windows named pipe or Unix socket path.</param>
+    /// <param name="Node">Node executable path.</param>
+    /// <param name="NpmCli">npm CLI JavaScript path.</param>
+    /// <param name="Arguments">Ordered arguments passed to the npm CLI.</param>
+    /// <param name="Environment">Environment overrides passed to the frontend.</param>
+    /// <param name="IdleMilliseconds">Time to keep the frontend alive without an attached backend.</param>
+    /// <param name="LaunchDeadline">Unix timestamp in milliseconds bounding startup, or zero once listening.</param>
     internal sealed record PersistentNpmState(
         int Protocol, string Session, string Token, string Fingerprint,
         string Source, string Endpoint, string Node, string NpmCli, string[] Arguments,

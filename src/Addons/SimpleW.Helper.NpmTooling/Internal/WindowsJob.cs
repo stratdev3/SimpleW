@@ -26,7 +26,10 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             catch { _handle.Dispose(); throw; }
         }
 
-        /// <summary>Creates a kill-on-close job, also used by the detached supervisor launcher.</summary>
+        /// <summary>
+        /// Creates a kill-on-close job, also used by the detached supervisor launcher.
+        /// </summary>
+        /// <returns>An owned job handle whose last close terminates its assigned processes.</returns>
         internal static SafeFileHandle CreateHandle() {
             SafeFileHandle handle = CreateJobObject(IntPtr.Zero, null);
 

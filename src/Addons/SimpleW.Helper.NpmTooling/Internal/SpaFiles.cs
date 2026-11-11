@@ -4,8 +4,20 @@ namespace SimpleW.Helper.NpmTooling.Internal {
     /// Serves production frontend assets and provides an HTML navigation fallback outside API routes.
     /// </summary>
     internal sealed class SpaFiles {
+
+        /// <summary>
+        /// root
+        /// </summary>
         private readonly string _root;
+
+        /// <summary>
+        /// API Prefix
+        /// </summary>
         private readonly string _apiPrefix;
+
+        /// <summary>
+        /// Comparison
+        /// </summary>
         private readonly StringComparison _comparison = OperatingSystem.IsWindows()
                                                             ? StringComparison.OrdinalIgnoreCase
                                                             : StringComparison.Ordinal;
@@ -43,12 +55,14 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                 await NotFoundAsync(session).ConfigureAwait(false);
                 return;
             }
+
             string relative;
             try { relative = Uri.UnescapeDataString(path).TrimStart('/'); }
             catch (UriFormatException) {
                 await NotFoundAsync(session).ConfigureAwait(false);
                 return;
             }
+
             string decodedPath = '/' + relative;
             if (IsApi('/' + relative) || !TryResolve(relative, out string file)) {
                 await NotFoundAsync(session).ConfigureAwait(false);
@@ -65,6 +79,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                 await session.Response.File(file).SendAsync().ConfigureAwait(false);
                 return;
             }
+
             // A missing asset must remain a 404 even if the browser sends Accept: text/html.
             bool navigation = !Path.HasExtension(decodedPath)
                               && !decodedPath.Equals("/assets", StringComparison.OrdinalIgnoreCase)
@@ -74,6 +89,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                 await session.Response.File(index).SendAsync().ConfigureAwait(false);
                 return;
             }
+
             await NotFoundAsync(session).ConfigureAwait(false);
         }
 
@@ -83,8 +99,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// <param name="path">Request path to compare with the configured API prefix.</param>
         /// <returns>True for the API prefix itself or a path below it, ignoring case.</returns>
         private bool IsApi(string path) => _apiPrefix != "/"
-                                          && (path.Equals(_apiPrefix, StringComparison.OrdinalIgnoreCase)
-                                              || path.StartsWith(_apiPrefix + '/', StringComparison.OrdinalIgnoreCase));
+                                           && (path.Equals(_apiPrefix, StringComparison.OrdinalIgnoreCase)
+                                               || path.StartsWith(_apiPrefix + '/', StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// Checks for an explicit text/html media range that is not disabled by a nonpositive quality value.
@@ -107,11 +123,14 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// <returns>True when the path passes validation, whether or not the target file exists.</returns>
         private bool TryResolve(string relative, out string result) {
             result = string.Empty;
+
             // Reject ambiguous paths and Windows alternate data streams on every platform.
             if (relative.Contains('\\') || relative.Contains(':') || relative.Contains('\0')
-                || relative.Split('/').Any(part => part is "." or ".." || part.StartsWith('.'))) {
+                || relative.Split('/').Any(part => part is "." or ".." || part.StartsWith('.'))
+            ) {
                 return false;
             }
+
             try {
                 result = Path.GetFullPath(Path.Combine(_root, relative));
                 if (!result.Equals(_root, _comparison) && !result.StartsWith(_root + Path.DirectorySeparatorChar, _comparison)) {
@@ -131,6 +150,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException) {
                 return false;
             }
+
         }
 
         /// <summary>

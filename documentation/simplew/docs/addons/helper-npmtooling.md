@@ -5,7 +5,6 @@
     status="official"
     license="MIT"
     license-url="https://github.com/Stratdev3/SimpleW/blob/master/licence"
-    experimental
 />
 
 **SimpleW.Helper.NpmTooling** manages a JavaScript frontend alongside your SimpleW application.
