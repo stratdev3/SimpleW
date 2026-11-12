@@ -164,6 +164,12 @@ Deploy the whole `publish` directory and run `dotnet MyWebApp.dll`. NpmTooling s
 
 ## Production
 
-The module serves assets and reserves the index.html fallback for GET/HEAD navigation requests that accept HTML. API routes, missing assets and methods other than GET/HEAD do not become HTML pages. The public directory must contain index.html; links, junctions, path traversal and hidden paths are rejected. Keep assets immutable while serving them and publish to a clean output directory.
+The module registers `StaticFilesModule` on `/assets/*`, backed by the published `assets` directory, with directory listing disabled and HTTP caching set to `NoCache` (revalidate before reuse). Memory caching and streaming retain the static module's defaults. If the directory is absent when the module is installed, asset URLs return 404.
+
+Explicit GET/HEAD routes serve `/` and `/index.html` from `index.html`, plus `/favicon.ico` and `/layers.css` from their corresponding root files. Missing optional files return 404. Other public files outside `/assets` require explicit application routes; the module no longer serves arbitrary files or directory indexes from the frontend root.
+
+The router fallback serves only `index.html`, for unmatched GET/HEAD navigation requests that explicitly accept `text/html` and have no extension. Paths under the configured API prefix, `/assets` and `/assets/*`, missing URLs with an extension, and other methods return 404 rather than HTML. Existing application routes handle their own responses; a handler returning 404 does not trigger this fallback.
+
+The public directory must contain a safe `index.html` when the module is installed. Links, junctions, path traversal and hidden paths remain rejected; unsafe asset paths return 403 through the static module's authorization callback. Keep assets immutable while serving them and publish to a clean output directory.
 
 The module occupies the router's root fallback. Avoid another fallback or a global static route that would hide it. Vue routes containing a dot in their final segment do not receive the SPA fallback. Production requires neither Node, npm nor Vite.
