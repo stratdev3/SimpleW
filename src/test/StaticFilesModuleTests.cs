@@ -15,6 +15,71 @@ namespace test {
     /// </summary>
     public partial class StaticFilesModuleTests {
 
+        [Theory]
+        [InlineData("index.html", "/", "index.html", true)]
+        [InlineData("logo.png", "/assets", "index.html", false)]
+        [InlineData("logo.png", "/assets", "logo.png", true)]
+        public async Task Single_File_Uses_Exact_Routes_And_Shared_Cache(string fileName, string prefix, string defaultDocument, bool servesPrefix) {
+            string directory = Path.Combine(Path.GetTempPath(), "simplew-single-file-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            string file = Path.Combine(directory, fileName);
+            var server = new SimpleWServer(IPAddress.Loopback, 0);
+            bool started = false;
+            try {
+                await File.WriteAllTextAsync(file, "initial content");
+                await File.WriteAllTextAsync(Path.Combine(directory, "neighbor.txt"), "not exposed");
+                server.UseStaticFilesModule(options => {
+                    options.Path = file;
+                    options.Prefix = prefix;
+                    options.DefaultDocument = defaultDocument;
+                    options.MemoryCache.Enabled = true;
+                    options.MemoryCache.WatchForChanges = false;
+                    options.MemoryCache.Timeout = null;
+                });
+                await server.StartAsync();
+                started = true;
+
+                using var client = new HttpClient();
+                string origin = $"http://{server.Address}:{server.Port}";
+                string fileRoute = prefix.TrimEnd('/') + "/" + fileName;
+                using var first = await client.GetAsync(origin + fileRoute);
+                Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+                Assert.Equal("initial content", await first.Content.ReadAsStringAsync());
+
+                // Neither route may reload the changed file while the RAM entry remains valid.
+                await File.WriteAllTextAsync(file, "updated content");
+                using var cached = await client.GetAsync(origin + fileRoute);
+                Assert.Equal(HttpStatusCode.OK, cached.StatusCode);
+                Assert.Equal("initial content", await cached.Content.ReadAsStringAsync());
+                using var atPrefix = await client.GetAsync(origin + prefix);
+                Assert.Equal(servesPrefix ? HttpStatusCode.OK : HttpStatusCode.NotFound, atPrefix.StatusCode);
+                if (servesPrefix) {
+                    Assert.Equal("initial content", await atPrefix.Content.ReadAsStringAsync());
+                }
+
+                foreach (string route in new[] { fileRoute, prefix }) {
+                    using var request = new HttpRequestMessage(HttpMethod.Head, origin + route);
+                    using var head = await client.SendAsync(request);
+                    Assert.Equal(route == fileRoute || servesPrefix ? HttpStatusCode.OK : HttpStatusCode.NotFound, head.StatusCode);
+                    Assert.Empty(await head.Content.ReadAsByteArrayAsync());
+                }
+                foreach (string route in new[] { fileRoute + "/child", prefix.TrimEnd('/') + "/child", prefix.TrimEnd('/') + "/neighbor.txt" }) {
+                    using var missing = await client.GetAsync(origin + route);
+                    Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+                }
+            }
+            finally {
+                try {
+                    if (started) {
+                        await server.StopAsync();
+                    }
+                }
+                finally {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
         #region no_cache
 
         [Theory]

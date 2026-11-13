@@ -43,9 +43,14 @@ namespace SimpleW.Modules {
         public sealed class StaticFilesOptions {
 
             /// <summary>
-            /// Path of the directory to Server
+            /// Path of the file or directory to serve.
             /// </summary>
             public string Path { get; set; } = string.Empty;
+
+            /// <summary>
+            /// Indicates whether Path refers to a single file rather than a directory.
+            /// </summary>
+            internal bool IsOnlySingleFile { get; private set; }
 
             /// <summary>
             /// Url Prefix to call this module
@@ -122,7 +127,8 @@ namespace SimpleW.Modules {
                     throw new ArgumentOutOfRangeException(nameof(StreamFilesAboveBytes), StreamFilesAboveBytes, "The streaming threshold must be nonnegative or null.");
                 }
 
-                Path = StaticFilesModule.NormalizePath(Path);
+                IsOnlySingleFile = File.Exists(Path);
+                Path = IsOnlySingleFile ? System.IO.Path.GetFullPath(Path) : StaticFilesModule.NormalizePath(Path);
                 Prefix = SimpleWExtension.NormalizePrefix(Prefix);
 
                 return this;
@@ -215,8 +221,14 @@ namespace SimpleW.Modules {
                 _httpCache = _options.HttpCache.Resolve(hasAuthorization);
                 _autoIndexHttpCache = new StaticFilesHttpCachePolicy(hasAuthorization ? "no-store" : "no-cache", AllowValidators: !hasAuthorization);
 
-                if (!Directory.Exists(_options.Path)) {
+                if (!_options.IsOnlySingleFile && !Directory.Exists(_options.Path)) {
                     throw new DirectoryNotFoundException($"StaticFilesModule.Path '{_options.Path}' does not exist.");
+                }
+
+                // Use an exact route for a single file, or a wildcard route for a directory.
+                string route = _options.IsOnlySingleFile ? JoinUrl(_options.Prefix, Path.GetFileName(_options.Path)) : _options.PrefixWildCard;
+                if (_options.IsOnlySingleFile && (route.Contains('*') || route.Contains(':'))) {
+                    throw new ArgumentException("Single-file routes must not contain wildcards or route parameters.", nameof(_options.Prefix));
                 }
 
                 // A timeout never implicitly enables content caching or filesystem watching.
@@ -225,8 +237,14 @@ namespace SimpleW.Modules {
                 }
 
                 // map GET + HEAD
-                server.MapExecutor("GET", _options.PrefixWildCard, (session, _) => HandlerAsync(session));
-                server.MapExecutor("HEAD", _options.PrefixWildCard, (session, _) => HandlerAsync(session));
+                server.MapExecutor("GET", route, (session, _) => HandlerAsync(session));
+                server.MapExecutor("HEAD", route, (session, _) => HandlerAsync(session));
+
+                // Also serve the single file at Prefix when its name matches DefaultDocument.
+                if (_options.IsOnlySingleFile && PathComparer.Equals(Path.GetFileName(_options.Path), _options.DefaultDocument)) {
+                    server.MapExecutor("GET", _options.Prefix, (session, _) => HandlerAsync(session));
+                    server.MapExecutor("HEAD", _options.Prefix, (session, _) => HandlerAsync(session));
+                }
 
                 _log.Info($"installed with prefix {_options.Prefix}");
             }
@@ -250,6 +268,12 @@ namespace SimpleW.Modules {
                 }
 
                 HttpRequest request = session.Request;
+
+                // single file serving
+                if (_options.IsOnlySingleFile) {
+                    await ServeFileAsync(session, request, _options.Path).ConfigureAwait(false);
+                    return;
+                }
 
                 // resolve FS target (no disk hit here)
                 if (!TryResolvePath(session, out string fullPath, out bool endsWithSlash)) {
@@ -1147,8 +1171,8 @@ namespace SimpleW.Modules {
             private void StartWatcher() {
                 FileSystemWatcher? watcher = null;
                 try {
-                    watcher = new FileSystemWatcher(_options.Path, "*");
-                    watcher.IncludeSubdirectories = true;
+                    watcher = new FileSystemWatcher(_options.IsOnlySingleFile ? Path.GetDirectoryName(_options.Path)! : _options.Path, "*");
+                    watcher.IncludeSubdirectories = !_options.IsOnlySingleFile;
                     watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.DirectoryName;
 
                     watcher.Changed += OnFsChanged;
@@ -1177,6 +1201,9 @@ namespace SimpleW.Modules {
                 if (string.IsNullOrWhiteSpace(e.FullPath)) {
                     return;
                 }
+                if (_options.IsOnlySingleFile && !PathComparer.Equals(e.FullPath, _options.Path)) {
+                    return;
+                }
 
                 lock (_cacheEvictionLock) {
                     RemoveCacheEntryLocked(e.FullPath);
@@ -1197,6 +1224,9 @@ namespace SimpleW.Modules {
             /// <param name="sender"></param>
             /// <param name="e"></param>
             private void OnFsRenamed(object sender, RenamedEventArgs e) {
+                if (_options.IsOnlySingleFile && !PathComparer.Equals(e.OldFullPath, _options.Path) && !PathComparer.Equals(e.FullPath, _options.Path)) {
+                    return;
+                }
                 InvalidatePathAndDescendants(e.OldFullPath);
                 InvalidatePathAndDescendants(e.FullPath);
             }
