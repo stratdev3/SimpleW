@@ -36,39 +36,75 @@ namespace SimpleW.Helper.NpmTooling {
         /// <summary>
         /// Registers static assets, explicit root files and the frontend navigation fallback.
         /// </summary>
+        /// <param name="server"></param>
+        /// <param name="configuration"></param>
+        /// <param name="api"></param>
+        /// <exception cref="DirectoryNotFoundException"></exception>
         private static void InstallProduction(SimpleWServer server, NpmBuildConfiguration configuration, ApiAddress api) {
             string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(configuration.PublishPath, AppContext.BaseDirectory));
             if (!TryResolve(root, "index.html", out string index) || !File.Exists(index)) {
                 throw new DirectoryNotFoundException($"SimpleW.Helper.NpmTooling: compiled client missing or unsafe at '{root}'. Publish the client first.");
             }
 
+            // assets
             string assets = Path.Combine(root, "assets");
             if (Directory.Exists(assets)) {
                 server.UseStaticFilesModule(staticFiles => {
                     staticFiles.Path = assets;
                     staticFiles.Prefix = "/assets";
                     staticFiles.MemoryCache.Enabled = true;
-                    //staticFiles.Authorize = session => AuthorizeAsset(session, root, api.PathPrefix);
+                    staticFiles.Authorize = session => AuthorizeAsset(session, root, api.PathPrefix);
                     staticFiles.HttpCache.Mode = StaticFilesHttpCacheMode.MaxAge;
+                    staticFiles.HttpCache.MaxAge = TimeSpan.FromDays(1);
                 });
             }
 
-            foreach (string path in new[] { "/", "/index.html", "/favicon.ico" }) {
-                string relative = path == "/" ? "index.html" : path[1..];
-                server.MapExecutor("GET", path, (session, _) => ServeProductionFileAsync(session, root, relative, api.PathPrefix));
-                server.MapExecutor("HEAD", path, (session, _) => ServeProductionFileAsync(session, root, relative, api.PathPrefix));
+            // index
+            server.UseStaticFilesModule(staticFiles => {
+                staticFiles.Path = index;
+                staticFiles.Prefix = "/";
+                staticFiles.MemoryCache.Enabled = true;
+                staticFiles.HttpCache.Mode = StaticFilesHttpCacheMode.NoCache; // never cache index !!
+            });
+
+            // layer.css
+            if (TryResolve(root, "layer.css", out string layercss) && File.Exists(layercss)) {
+                server.UseStaticFilesModule(staticFiles => {
+                    staticFiles.Path = layercss;
+                    staticFiles.Prefix = "/";
+                    staticFiles.MemoryCache.Enabled = true;
+                    staticFiles.HttpCache.Mode = StaticFilesHttpCacheMode.MaxAge;
+                    staticFiles.HttpCache.MaxAge = TimeSpan.FromDays(1);
+                });
             }
 
+            // favicon
+            if (TryResolve(root, "favicon.ico", out string favicon) && File.Exists(favicon)) {
+                server.UseStaticFilesModule(staticFiles => {
+                    staticFiles.Path = favicon;
+                    staticFiles.Prefix = "/";
+                    staticFiles.MemoryCache.Enabled = true;
+                    staticFiles.HttpCache.Mode = StaticFilesHttpCacheMode.MaxAge;
+                    staticFiles.HttpCache.MaxAge = TimeSpan.FromDays(1);
+                });
+            }
+
+            // serve every virtual route path from the SPA.
             server.Router.MapFallback((session, _) => HandleFallbackAsync(session, root, api.PathPrefix));
         }
 
         /// <summary>
         /// Rejects unsafe assets before the static module resolves or caches their contents.
         /// </summary>
+        /// <param name="session"></param>
+        /// <param name="root"></param>
+        /// <param name="apiPrefix"></param>
+        /// <returns></returns>
         private static AuthorizeResult AuthorizeAsset(HttpSession session, string root, string apiPrefix) {
             if (!TryGetRelativePath(session.Request.Path, out string relative)
                 || IsApi(session.Request.Path, apiPrefix) || IsApi('/' + relative, apiPrefix)
-                || !TryResolve(root, relative, out string file)) {
+                || !TryResolve(root, relative, out string file)
+            ) {
                 return AuthorizeResult.Forbidden;
             }
 
@@ -109,7 +145,8 @@ namespace SimpleW.Helper.NpmTooling {
             string path = session.Request.Path;
             if (session.Request.Method is not ("GET" or "HEAD")
                 || IsApi(path, apiPrefix)
-                || !TryGetRelativePath(path, out string relative)) {
+                || !TryGetRelativePath(path, out string relative)
+            ) {
                 return NotFoundAsync(session);
             }
 
@@ -119,7 +156,8 @@ namespace SimpleW.Helper.NpmTooling {
                 || decodedPath.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase)
                 || Path.HasExtension(decodedPath)
                 || !AcceptsHtml(session.Request.Headers.Accept)
-                || !TryResolve(root, relative, out _)) {
+                || !TryResolve(root, relative, out _)
+            ) {
                 return NotFoundAsync(session);
             }
 
@@ -178,7 +216,8 @@ namespace SimpleW.Helper.NpmTooling {
 
             // Reject ambiguous paths and Windows alternate data streams on every platform.
             if (relative.Contains('\\') || relative.Contains(':') || relative.Contains('\0')
-                || relative.Split('/').Any(part => part is "." or ".." || part.StartsWith('.'))) {
+                || relative.Split('/').Any(part => part is "." or ".." || part.StartsWith('.'))
+            ) {
                 return false;
             }
 
@@ -194,7 +233,8 @@ namespace SimpleW.Helper.NpmTooling {
                 string? current = result;
                 while (current != null) {
                     if ((File.Exists(current) || Directory.Exists(current))
-                        && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) {
+                        && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0
+                    ) {
                         return false;
                     }
                     current = Path.GetDirectoryName(current);
