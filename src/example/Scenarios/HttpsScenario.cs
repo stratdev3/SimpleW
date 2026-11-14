@@ -3,7 +3,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using SimpleW;
-#if NET10_0
+#if NET10_0_OR_GREATER
 using ioxide.tls;
 #endif
 
@@ -24,7 +24,7 @@ internal sealed class HttpsScenario : IScenario {
         using RSA rsa = RSA.Create(2048);
         using X509Certificate2 certificate = CreateCertificate(rsa);
         SimpleWServer server;
-#if NET10_0
+#if NET10_0_OR_GREATER
         if (arguments.IoxideEnabled) {
             server = ExampleServer.CreateIoxide(arguments, options => {
                 options.Tls = new TlsOptions {

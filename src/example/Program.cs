@@ -4,7 +4,7 @@ using System.Net;
 using System.Text;
 using SimpleW;
 using SimpleW.Observability;
-#if NET10_0
+#if NET10_0_OR_GREATER
 using SimpleW.Engine.Ioxide;
 #endif
 
@@ -195,7 +195,7 @@ namespace example {
 
         public static SimpleWServer Create(ExampleArguments arguments) {
             SimpleWServer server = CreateBase(arguments);
-#if NET10_0
+#if NET10_0_OR_GREATER
             if (arguments.IoxideEnabled) {
                 server.UseIoxideEngine();
             }
@@ -203,7 +203,7 @@ namespace example {
             return server;
         }
 
-#if NET10_0
+#if NET10_0_OR_GREATER
         public static SimpleWServer CreateIoxide(ExampleArguments arguments, Action<IoxideEngineOptions> configure) {
             if (!arguments.IoxideEnabled) {
                 throw new InvalidOperationException("The Ioxide server factory requires the global '--ioxide' option.");
@@ -463,13 +463,13 @@ namespace example {
                 return;
             }
 
-#if NET10_0
+#if NET10_0_OR_GREATER
             if (!OperatingSystem.IsLinux()) {
                 throw new ExampleCliException("Option '--ioxide' requires Linux with io_uring support.");
             }
             IoxideEnabled = true;
 #else
-            throw new ExampleCliException("Option '--ioxide' requires the net10.0 target.");
+            throw new ExampleCliException("Option '--ioxide' requires .NET 10 or later.");
 #endif
         }
 

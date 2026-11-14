@@ -14,6 +14,7 @@ This release fixes bugs and improves static-file caching, routing and NativeAOT 
 
 ### feature
 
+- Add .NET 11 support.
 - feature(SimpleW): separate static-file HTTP caching from server-side RAM caching with `StaticFilesHttpCacheOptions` and `StaticFilesMemoryCacheOptions`
 - feature(SimpleW): explicitly enable the RAM cache with `MemoryCache.Enabled`, independently select filesystem invalidation with `WatchForChanges` and/or expiration with `Timeout`, and support entries without expiration
 - feature(SimpleW): configure static-file HTTP storage, revalidation and freshness through `HttpCache.Mode`, `Scope` and `MaxAge`; protected modules default to `no-store`

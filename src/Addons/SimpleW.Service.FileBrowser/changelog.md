@@ -5,6 +5,10 @@
 
 Maintenance: compatibility with SimpleW v26.2.x.
 
+### feature
+
+- Add .NET 11 support.
+
 
 
 ## v26.1.1 - _(2026-09-26)_

@@ -7,6 +7,7 @@ All project templates reference SimpleW 26.2.0 and matching addons. The Stack te
 
 ### feature
 
+- Add .NET 11 support.
 - Add the `simplew-stack` project template (`SimpleW.Templates.Stack`), combining a SimpleW REST API with a Vue, Vue Router, Vuetify and Vite client.
 
 
