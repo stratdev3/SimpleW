@@ -24,7 +24,7 @@ jobs:
         cd src/test/
         dotnet test
     runAs: 0:0
-    useTTY: false
+    useTTY: true
     condition: SUCCESSFUL
     optional: false
   - type: CommandStep
