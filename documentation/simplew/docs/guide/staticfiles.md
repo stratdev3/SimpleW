@@ -4,7 +4,9 @@ Not only can you serve all your static files, but SimpleW is also great at servi
 
 That's the goal of the [`StaticFilesModule`](../reference/staticfilesmodule.md).
 
-## Static File Resolution Flow
+## Feature
+
+The module maps incoming URLs to files in a configured directory and serves them from disk or memory cache, with support for directory listings and partial content requests, as shown below.
 
 ```text
 Incoming request path
@@ -41,7 +43,37 @@ Response sent
 ```
 
 
-## Basic
+## Configuration options
+
+| Option name | Default value | Description |
+|------------|---------------|-------------|
+| `Path` | `""` | Required path of the directory to serve. |
+| `Prefix` | `"/"` | URL prefix used to serve the directory. |
+| `Host` | `null` | Optional host constraint for the module. |
+| `DefaultDocument` | `"index.html"` | Document served for directory requests. |
+| `AutoIndex` | `false` | Generate a directory listing when no default document exists. |
+| `Authorize` | `null` | Optional callback returning `Allowed`, `Challenge`, or `Forbidden`. |
+| `StreamFilesAboveBytes` | 4 MiB | Stream source files above this size and exclude them from the RAM cache. `null` disables the threshold. |
+| `MemoryCache.Enabled` | `false` | Keep eligible file contents in server RAM. |
+| `MemoryCache.WatchForChanges` | `false` | Invalidate cached entries on filesystem changes when memory caching is enabled. |
+| `MemoryCache.Timeout` | `null` | Absolute RAM cache lifetime. `null` means no expiration. |
+| `MemoryCache.MaxTotalBytes` | 256 MiB | Maximum cached bytes, including compressed variants. |
+| `MemoryCache.MaxEntries` | `10_000` | Maximum number of cached files. |
+| `HttpCache.Mode` | `Auto` | HTTP cache policy; automatically uses `NoCache` without `Authorize`, or `NoStore` with it. |
+| `HttpCache.Scope` | `Auto` | HTTP cache scope for `MaxAge` mode. |
+| `HttpCache.MaxAge` | `null` | HTTP cache lifetime, only allowed in `MaxAge` mode. |
+| `CompressedDiskCache` | `false` | Generate compressed variants next to source files. |
+
+For example, to change the default document:
+
+```csharp
+options.DefaultDocument = "maintenance.html";
+```
+
+See the [complete option reference](../reference/staticfilesmodule.md) for validation rules and cache behavior.
+
+
+## Minimal example
 
 To serve static files with very few lines of code :
 
@@ -125,16 +157,6 @@ namespace Sample {
         }
     }
 }
-```
-
-
-## Options
-
-You can change some settings before server start.
-
-To change the default document `index.html` to your own page
-```csharp
-option.DefaultDocument = "maintenance.html";
 ```
 
 

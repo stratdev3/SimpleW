@@ -3,16 +3,16 @@
 The WebsocketModule provides two-way communication channels over HTTP called WebSockets: the server can push data to the client without the client having to request it (except the first time to open the socket).
 
 
-## Key Concepts
+## Feature
 
-### 1) A Single WebSocket Endpoint
+#### 1. Single WebSocket Endpoint
 
 The module exposes a **WS endpoint**, configured via `WebSocketOptions.Prefix` (default: `/ws`).
 
 Even if you map `/ws/*`, the handler enforces **strict match**, so anything under `/ws/xxx` will return **404**.
 
 
-### 2) Routing by op
+#### 2. Routing by op
 
 Text messages are expected to be UTF-8 JSON and follow an envelope format :
 
@@ -38,7 +38,7 @@ msg.TryDeserializePayload<T>(out var value)
 If the incoming text message is not a JSON object, or if the envelope cannot be parsed, it is routed to `OnUnknown` (if defined).
 
 
-### 3) Hub and Rooms
+#### 3. Hub and Rooms
 
 The module includes an in-memory **WebSocketHub**, letting you :
 - create rooms dynamically
@@ -47,7 +47,7 @@ The module includes an in-memory **WebSocketHub**, letting you :
 
 Connections are **auto-removed on close**, and rooms are auto-cleaned when empty.
 
-## WebSocket Flow
+#### 4. WebSocket Flow
 
 ```text
 HTTP Upgrade request
@@ -76,26 +76,26 @@ handler      OnUnknown       OnBinary
 ```
 
 
-## Installation
+## Configuration options
 
-Install the module using :
+| Option name | Default value | Description |
+|------------|---------------|-------------|
+| `Prefix` | `"/ws"` | Single WebSocket endpoint path. |
+| `Host` | `null` | Optional host constraint for the endpoint. |
+| `MaxMessageBytes` | 1 MiB | Maximum message size after reassembly. |
+| `RequiredSubProtocol` | `null` | Subprotocol that must be offered by the client during the handshake. |
+| `Authorize` | `null` | Optional callback returning `Allowed`, `Challenge`, or `Forbidden` before the handshake. |
+| `KeepAliveInterval` | `null` | Interval between automatic ping frames; disabled by default. |
+| `AutoJoinRoom` | `"__all"` | Room joined by every connection. Set to `null` to disable. |
+| `Hub` | New `WebSocketHub` | Read-only hub instance used for room management and broadcasts. |
+| `Router` | New `WebSocketRouter` | Read-only router instance, configured through `Map`, `OnUnknown`, and `OnBinary`. |
+| `OnConnect` | `null` | Callback called after a successful handshake, before message routing. |
+| `OnDisconnect` | `null` | Callback called when the connection closes. |
 
-```csharp
-server.UseWebSocketModule();
-```
-
-Or with options :
-
-```csharp
-server.UseWebSocketModule(ws => {
-    ws.Prefix = "/ws";
-});
-```
-
-See all [options](../reference/websocketmodule.md).
+See the [complete option reference](../reference/websocketmodule.md).
 
 
-## Basic Usage
+## Minimal example
 
 ```csharp
 using System.Net;

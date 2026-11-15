@@ -5,16 +5,16 @@ The `ServerSentEventsModule` provides **one-way real-time streaming** over HTTP 
 Server-Sent Events (SSE) is a server push technology enabling a client to receive automatic updates from a server via an HTTP connection.
 
 
-## Key Concepts
+## Feature
 
-### 1) A Single SSE Endpoint
+#### 1. Single SSE Endpoint
 
 The module exposes a **SSE endpoint**, configured via `ServerSentEventsOptions.Prefix` (default: `/sse`).
 
 Even if you map `/sse/*`, the handler enforces **strict match**, so anything under `/sse/xxx` will return **404**.
 
 
-### 2) SSE Handshake (HTTP streaming)
+#### 2. SSE Handshake (HTTP streaming)
 
 The module performs an SSE handshake and takes ownership of the underlying `HttpSession` connection :
 
@@ -27,7 +27,7 @@ The module performs an SSE handshake and takes ownership of the underlying `Http
 It then calls `TryTakeTransportOwnership()` to stop the normal HTTP parsing loop and switch to transport ownership.
 
 
-### 3) Hub and Rooms
+#### 3. Hub and Rooms
 
 The module includes a built-in ServerSentEventsHub with a room system :
 - connections can **join / leave rooms**
@@ -35,7 +35,7 @@ The module includes a built-in ServerSentEventsHub with a room system :
 - rooms are auto-cleaned when empty
 - connections are removed on close automatically
 
-## SSE Flow
+#### 4. SSE Flow
 
 ```text
 HTTP GET /sse
@@ -61,26 +61,24 @@ Client receives stream until disconnect
 ```
 
 
-## Installation
+## Configuration options
 
-Install the module using :
+| Option name | Default value | Description |
+|------------|---------------|-------------|
+| `Prefix` | `"/sse"` | Single SSE endpoint path. Must not be `/`. |
+| `Host` | `null` | Optional host constraint for the endpoint. |
+| `AllowAnyOrigin` | `false` | Add the `Access-Control-Allow-Origin: *` response header. |
+| `KeepAliveInterval` | `15 seconds` | Interval between keepalive comments. Set to `null` to disable. |
+| `AutoJoinRoom` | `"__all"` | Room joined by every connection. Set to `null` to disable. |
+| `Authorize` | `null` | Optional callback returning `Allowed`, `Challenge`, or `Forbidden` before the handshake. |
+| `Hub` | New `ServerSentEventsHub` | Read-only hub instance used for room management and broadcasts. |
+| `OnConnect` | `null` | Callback called after the SSE handshake and transport ownership transfer. |
+| `OnDisconnect` | `null` | Callback called when the connection closes. |
 
-```csharp
-server.UseServerSentEventsModule();
-```
-
-Or with options :
-
-```csharp
-server.UseServerSentEventsModule(sse => {
-    sse.Prefix = "/sse";
-});
-```
-
-See all [options](../reference/serversenteventsmodule.md).
+See the [module reference](../reference/serversenteventsmodule.md) for registration and authorization details.
 
 
-## Basic Usage
+## Minimal example
 
 ::: code-group
 

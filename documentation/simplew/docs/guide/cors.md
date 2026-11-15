@@ -11,7 +11,7 @@ Conceptually :
 > CORS is a browser security contract. The server declares what is allowed; the browser enforces it.
 
 
-## CORS in SimpleW
+## Feature
 
 SimpleW provides a dedicated `CorsModule` to handle CORS concerns.
 
@@ -24,11 +24,35 @@ Key characteristics :
 CORS logic is **not spread across handlers**.
 
 
-## How It Works
+## Configuration options
+
+| Option name | Default value | Description |
+|------------|---------------|-------------|
+| `Prefix` | `"/"` | Apply the CORS policy to paths starting with this prefix. |
+| `Host` | `null` | Optional host constraint for the module. |
+| `AllowAnyOrigin` | `false` | Allow any origin. With credentials enabled, echo the request origin instead of `*`. |
+| `AllowedOrigins` | Empty array | Allowed origins, matched exactly and case-insensitively. |
+| `OriginValidator` | `null` | Optional origin validation callback, taking priority over `AllowedOrigins`. |
+| `AllowCredentials` | `false` | Allow credentials in cross-origin requests. |
+| `AllowedMethods` | `"GET, POST, PUT, PATCH, DELETE, OPTIONS"` | Methods advertised in preflight responses. |
+| `AllowedHeaders` | `null` | Headers allowed in preflight responses. When empty, echo the requested headers. |
+| `ExposedHeaders` | `null` | Additional response headers accessible to browser JavaScript. |
+| `MaxAgeSeconds` | `null` | Browser cache duration for preflight responses, in seconds. |
+
+See the [complete option reference](../reference/corsmodule.md).
+
+
+## Minimal example
 
 To configure a CORS policy, use [`SimpleWServer.UseCorsModule()`](../reference/corsmodule.md) :
 
 ```csharp
+using System.Net;
+using SimpleW;
+using SimpleW.Modules;
+
+var server = new SimpleWServer(IPAddress.Any, 2015);
+
 // set CORS policy
 server.UseCorsModule(options => {
     options.Prefix = "/api";
@@ -37,6 +61,10 @@ server.UseCorsModule(options => {
     options.AllowedMethods = "GET, POST, OPTIONS";
     options.MaxAgeSeconds = 600;
 });
+
+server.MapGet("/api/hello", () => "Hello world");
+
+await server.RunAsync();
 ```
 
 This configuration means:
