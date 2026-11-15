@@ -42,6 +42,11 @@ namespace SimpleW.Modules {
             public string Prefix { get; set; } = "/";
 
             /// <summary>
+            /// Host to call this module
+            /// </summary>
+            public string? Host { get; set; } = null;
+
+            /// <summary>
             /// Allow all origins ("*").
             /// Note: if AllowCredentials is true, "*" cannot be used => origin is echoed instead.
             /// </summary>
@@ -95,6 +100,7 @@ namespace SimpleW.Modules {
                 }
 
                 Prefix = SimpleWExtension.NormalizePrefix(Prefix);
+                Host = SimpleWExtension.NormalizeHost(Host);
 
                 // normalize origins (trim, remove empties)
                 AllowedOrigins = (AllowedOrigins ?? Array.Empty<string>())
@@ -160,6 +166,11 @@ namespace SimpleW.Modules {
             /// <param name="next"></param>
             /// <returns></returns>
             private ValueTask MiddlewareAsync(HttpSession session, Func<ValueTask> next) {
+
+                // Host filter
+                if (_options.Host != null && SimpleWExtension.NormalizeHost(session.Request.Headers.Host)?.Equals(_options.Host, StringComparison.OrdinalIgnoreCase) != true) {
+                    return next();
+                }
 
                 // Path filter
                 if (!session.Request.Path.StartsWith(_options.Prefix, StringComparison.Ordinal)) {

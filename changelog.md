@@ -15,6 +15,7 @@ This release fixes bugs and improves static-file caching, routing and NativeAOT 
 ### feature
 
 - Add NET11 support.
+- feature(SimpleW): add optional Host filtering to CORS, static-file, SSE and WebSocket modules
 - feature(SimpleW): support Zstandard compression on NET11 or above.
 - feature(SimpleW): separate static-file HTTP caching from server-side RAM caching with `StaticFilesHttpCacheOptions` and `StaticFilesMemoryCacheOptions`
 - feature(SimpleW): explicitly enable the RAM cache with `MemoryCache.Enabled`, independently select filesystem invalidation with `WatchForChanges` and/or expiration with `Timeout`, and support entries without expiration

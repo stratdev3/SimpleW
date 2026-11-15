@@ -58,6 +58,11 @@ namespace SimpleW.Modules {
             public string Prefix { get; set; } = "/";
 
             /// <summary>
+            /// Host to call this module
+            /// </summary>
+            public string? Host { get; set; } = null;
+
+            /// <summary>
             /// Server-side memory cache options, independent of HTTP caching.
             /// </summary>
             public StaticFilesMemoryCacheOptions MemoryCache { get; set; } = new();
@@ -237,16 +242,16 @@ namespace SimpleW.Modules {
                 }
 
                 // map GET + HEAD
-                server.MapExecutor("GET", route, (session, _) => HandlerAsync(session));
-                server.MapExecutor("HEAD", route, (session, _) => HandlerAsync(session));
+                server.MapExecutor("GET", _options.Host, route, (session, _) => HandlerAsync(session));
+                server.MapExecutor("HEAD", _options.Host, route, (session, _) => HandlerAsync(session));
 
                 // Also serve the single file at Prefix when its name matches DefaultDocument.
                 if (_options.IsOnlySingleFile && PathComparer.Equals(Path.GetFileName(_options.Path), _options.DefaultDocument)) {
-                    server.MapExecutor("GET", _options.Prefix, (session, _) => HandlerAsync(session));
-                    server.MapExecutor("HEAD", _options.Prefix, (session, _) => HandlerAsync(session));
+                    server.MapExecutor("GET", _options.Host, _options.Prefix, (session, _) => HandlerAsync(session));
+                    server.MapExecutor("HEAD", _options.Host, _options.Prefix, (session, _) => HandlerAsync(session));
                 }
 
-                _log.Info($"installed with prefix {_options.Prefix}");
+                _log.Info($"installed with prefix {_options.Prefix} and host {_options.Host}");
             }
 
             /// <summary>

@@ -37,6 +37,11 @@ namespace SimpleW.Modules {
         public string Prefix { get; set; } = "/sse";
 
         /// <summary>
+        /// Host to call this module
+        /// </summary>
+        public string? Host { get; set; } = null;
+
+        /// <summary>
         /// Convenience CORS header: Access-Control-Allow-Origin: *
         /// (default false)
         /// </summary>
@@ -128,11 +133,11 @@ namespace SimpleW.Modules {
         /// <exception cref="InvalidOperationException"></exception>
         public void Install(SimpleWServer server) {
             // accept prefix
-            server.MapExecutor("GET", _options.Prefix, (session, _) => HandlerAsync(session));
+            server.MapExecutor("GET", _options.Host, _options.Prefix, (session, _) => HandlerAsync(session));
             // accept prefix wildcard as fallback (but will enforce exact match)
-            server.MapExecutor("GET", _options.PrefixWildCard, (session, _) => HandlerAsync(session));
+            server.MapExecutor("GET", _options.Host, _options.PrefixWildCard, (session, _) => HandlerAsync(session));
 
-            _log.Info($"installed with prefix {_options.Prefix}");
+            _log.Info($"installed with prefix {_options.Prefix} and host {_options.Host}");
         }
 
         /// <summary>
