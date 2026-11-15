@@ -968,7 +968,7 @@ namespace SimpleW {
         /// <param name="path"></param>
         /// <param name="executor"></param>
         /// <returns></returns>
-        public SimpleWServer MapExecutor(string method, string host, string path, HttpRouteExecutor executor) {
+        public SimpleWServer MapExecutor(string method, string? host, string path, HttpRouteExecutor executor) {
             Router.Map(method, host, path, executor);
             return this;
         }

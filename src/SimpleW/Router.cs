@@ -287,7 +287,7 @@ namespace SimpleW {
         /// <param name="handler"></param>
         [RequiresUnreferencedCode("Handler binding uses reflection and may access members removed by trimming. Use an HttpRouteExecutor overload instead.")]
         [RequiresDynamicCode("Handler binding may require generic instantiations unavailable under NativeAOT. Use an HttpRouteExecutor overload instead.")]
-        public void MapGet(string host, string path, Delegate handler) => Map("GET", host, path, handler);
+        public void MapGet(string? host, string path, Delegate handler) => Map("GET", host, path, handler);
 
         /// <summary>
         /// Maps a POST route to a delegate.
@@ -304,7 +304,7 @@ namespace SimpleW {
         /// <param name="handler"></param>
         [RequiresUnreferencedCode("Handler binding uses reflection and may access members removed by trimming. Use an HttpRouteExecutor overload instead.")]
         [RequiresDynamicCode("Handler binding may require generic instantiations unavailable under NativeAOT. Use an HttpRouteExecutor overload instead.")]
-        public void MapPost(string host, string path, Delegate handler) => Map("POST", host, path, handler);
+        public void MapPost(string? host, string path, Delegate handler) => Map("POST", host, path, handler);
 
         #endregion Map Method
 

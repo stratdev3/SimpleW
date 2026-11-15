@@ -64,7 +64,7 @@ namespace SimpleW {
         /// </summary>
         [RequiresUnreferencedCode("Handler binding uses reflection and may access members removed by trimming. Use an HttpRouteExecutor overload instead.")]
         [RequiresDynamicCode("Handler binding may require generic instantiations unavailable under NativeAOT. Use an HttpRouteExecutor overload instead.")]
-        void MapGet(string host, string path, Delegate handler);
+        void MapGet(string? host, string path, Delegate handler);
 
         /// <summary>
         /// Map POST/Path to a delegate.
@@ -78,7 +78,7 @@ namespace SimpleW {
         /// </summary>
         [RequiresUnreferencedCode("Handler binding uses reflection and may access members removed by trimming. Use an HttpRouteExecutor overload instead.")]
         [RequiresDynamicCode("Handler binding may require generic instantiations unavailable under NativeAOT. Use an HttpRouteExecutor overload instead.")]
-        void MapPost(string host, string path, Delegate handler);
+        void MapPost(string? host, string path, Delegate handler);
 
         /// <summary>
         /// Register the fallback handler.
