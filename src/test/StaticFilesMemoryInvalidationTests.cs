@@ -115,7 +115,7 @@ namespace test {
                 // Also cache the missing destination: the rename must invalidate both subtrees.
                 using var missing = await client.GetAsync(newUrl);
                 Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-                Directory.Move(Path.Combine(path, "before"), Path.Combine(path, "after"));
+                await MoveDirectoryWithTransientLockRetryAsync(Path.Combine(path, "before"), Path.Combine(path, "after"));
 
                 Stopwatch elapsed = Stopwatch.StartNew();
                 do {
@@ -191,6 +191,24 @@ namespace test {
                 using var reloaded = await client.GetAsync(StaticUrl(server, "app.txt"));
                 Assert.Equal("updated after eviction", await reloaded.Content.ReadAsStringAsync());
             });
+        }
+
+        private static async Task MoveDirectoryWithTransientLockRetryAsync(string source, string destination) {
+            // Windows can briefly deny a rename while a filesystem handle is being
+            // released. Retry only access/sharing/lock violations, and let persistent
+            // failures escape. The watcher assertion's timeout starts after this move.
+            Stopwatch elapsed = Stopwatch.StartNew();
+            while (true) {
+                try {
+                    Directory.Move(source, destination);
+                    return;
+                }
+                catch (IOException ex) when (OperatingSystem.IsWindows()
+                    && (ex.HResult & 0xFFFF) is 5 or 32 or 33
+                    && elapsed.Elapsed < TimeSpan.FromSeconds(2)) {
+                    await Task.Delay(25);
+                }
+            }
         }
 
         private static async Task WaitForStaticContentAsync(HttpClient client, string url, string encoding, Func<string, bool> matches) {
