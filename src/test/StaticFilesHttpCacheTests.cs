@@ -53,7 +53,11 @@ namespace test {
         }
 
         public static IEnumerable<object[]> HttpCacheStorageCases() {
-            foreach (string storage in new[] { "memory", "memory-gzip", "memory-br", "rejected", "buffered", "streamed", "disk-gzip", "disk-br-streamed" }) {
+            foreach (string storage in new[] { "memory", "memory-gzip", "memory-br", "rejected", "buffered", "streamed", "disk-gzip", "disk-br-streamed",
+#if NET11_0_OR_GREATER
+                "memory-zstd", "disk-zstd", "disk-zstd-streamed",
+#endif
+            }) {
                 foreach (StaticFilesHttpCacheMode mode in new[] { StaticFilesHttpCacheMode.NoStore, StaticFilesHttpCacheMode.NoCache, StaticFilesHttpCacheMode.MaxAge }) {
                     yield return new object[] { storage, mode };
                 }
@@ -64,6 +68,7 @@ namespace test {
         [MemberData(nameof(HttpCacheStorageCases))]
         public async Task HttpCache_Applies_To_All_Storage_Paths_And_Head(string storage, StaticFilesHttpCacheMode mode) {
             string encoding = storage.Contains("gzip", StringComparison.Ordinal) ? "gzip"
+                : storage.Contains("zstd", StringComparison.Ordinal) ? "zstd"
                 : storage.Contains("br", StringComparison.Ordinal) ? "br" : "identity";
             string expected = mode == StaticFilesHttpCacheMode.NoStore ? "no-store"
                 : mode == StaticFilesHttpCacheMode.NoCache ? "private, no-cache" : "private, max-age=300";
@@ -98,7 +103,7 @@ namespace test {
                     }
                 }
                 if (storage.StartsWith("disk", StringComparison.Ordinal)) {
-                    Assert.True(File.Exists(Path.Combine(path, "app.txt" + (encoding == "br" ? ".br" : ".gz"))));
+                    Assert.True(File.Exists(Path.Combine(path, "app.txt" + (encoding == "zstd" ? ".zst" : encoding == "br" ? ".br" : ".gz"))));
                 }
 
                 using var head = new HttpRequestMessage(HttpMethod.Head, StaticUrl(server, "app.txt"));

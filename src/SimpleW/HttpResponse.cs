@@ -889,23 +889,32 @@ namespace SimpleW {
                     ResponseCompressionMode.ForceGzip => true,
                     ResponseCompressionMode.ForceDeflate => true,
                     ResponseCompressionMode.ForceBrotli => true,
+#if NET11_0_OR_GREATER
+                    ResponseCompressionMode.ForceZstandard=> true,
+#endif
                     _ => false
                 };
 
                 if (wantCompress) {
-                    bool allowGzip = _compressionMode != ResponseCompressionMode.ForceDeflate && _compressionMode != ResponseCompressionMode.ForceBrotli;
-                    bool allowDeflate = _compressionMode != ResponseCompressionMode.ForceGzip && _compressionMode != ResponseCompressionMode.ForceBrotli;
-                    bool allowBrotli = _compressionMode != ResponseCompressionMode.ForceGzip && _compressionMode != ResponseCompressionMode.ForceDeflate;
-                    negotiated = NegotiateEncoding(_session.Request.Headers.AcceptEncoding, allowGzip, allowDeflate, allowBrotli);
+                    bool auto = _compressionMode == ResponseCompressionMode.Auto;
+
+                    bool allowGzip = auto || _compressionMode == ResponseCompressionMode.ForceGzip;
+                    bool allowDeflate = auto || _compressionMode == ResponseCompressionMode.ForceDeflate;
+                    bool allowBrotli = auto || _compressionMode == ResponseCompressionMode.ForceBrotli;
+#if NET11_0_OR_GREATER
+                    bool allowZstandard = auto || _compressionMode == ResponseCompressionMode.ForceZstandard;
+#else
+                    bool allowZstandard = false;
+#endif
+
+                    negotiated = NegotiateEncoding(_session.Request.Headers.AcceptEncoding, allowGzip, allowDeflate, allowBrotli, allowZstandard);
 
                     if (negotiated != NegotiatedEncoding.None) {
                         compressedWriter = CompressToPooledWriter(_bufferPool, bodyMem, negotiated, _compressionLevel);
                         compressedSeg = new ArraySegment<byte>(compressedWriter.Buffer, 0, compressedWriter.Length);
 
-                        bool forced = _compressionMode == ResponseCompressionMode.ForceGzip 
-                                      || _compressionMode == ResponseCompressionMode.ForceDeflate
-                                      || _compressionMode == ResponseCompressionMode.ForceBrotli;
-                        if (!forced && compressedWriter.Length >= bodyLength) {
+                        // drop compression in auto if it's not smaller
+                        if (auto && compressedWriter.Length >= bodyLength) {
                             compressedWriter.Dispose();
                             compressedWriter = null;
                             negotiated = NegotiatedEncoding.None;
@@ -951,6 +960,9 @@ namespace SimpleW {
                         NegotiatedEncoding.Gzip => H_GZIP,
                         NegotiatedEncoding.Deflate => H_DEFLATE,
                         NegotiatedEncoding.Brotli => H_BR,
+#if NET11_0_OR_GREATER
+                        NegotiatedEncoding.Zstandard=> H_ZSTD,
+#endif
                         _ => throw new ArgumentOutOfRangeException()
                     });
                     WriteCRLF(headerWriter);
@@ -1679,6 +1691,10 @@ namespace SimpleW {
         /// "br"
         /// </summary>
         private static ReadOnlySpan<byte> H_BR => "br"u8;
+        /// <summary>
+        /// "zstd"
+        /// </summary>
+        private static ReadOnlySpan<byte> H_ZSTD => "zstd"u8;
 
         /// <summary>
         /// "Accept-Encoding"
@@ -1810,7 +1826,13 @@ namespace SimpleW {
             /// <summary>
             /// Force Brotli (if client allows it)
             /// </summary>
-            ForceBrotli = 4
+            ForceBrotli = 4,
+#if NET11_0_OR_GREATER
+            /// <summary>
+            /// Force Zstandard (if client allows it)
+            /// </summary>
+            ForceZstandard = 5,
+#endif
         }
 
         /// <summary>
@@ -1821,7 +1843,12 @@ namespace SimpleW {
         /// <summary>
         /// The content encoding selected for the response.
         /// </summary>
-        internal enum NegotiatedEncoding : byte { None = 0, Gzip = 1, Deflate = 2, Brotli = 3 }
+        internal enum NegotiatedEncoding : byte { 
+            None = 0, Gzip = 1, Deflate = 2, Brotli = 3,
+#if NET11_0_OR_GREATER
+            Zstandard = 4,
+#endif
+        }
 
         /// <summary>
         /// Returns true if the response contains a header with the specified name.
@@ -1909,8 +1936,15 @@ namespace SimpleW {
         /// <param name="allowGzip">Whether gzip is allowed.</param>
         /// <param name="allowDeflate">Whether deflate is allowed.</param>
         /// <param name="allowBrotli">Whether Brotli is allowed.</param>
+        /// <param name="allowZstandard"></param>
         /// <returns>The selected encoding.</returns>
-        internal static NegotiatedEncoding NegotiateEncoding(string? acceptEncoding, bool allowGzip, bool allowDeflate, bool allowBrotli) {
+        internal static NegotiatedEncoding NegotiateEncoding(string? acceptEncoding, bool allowGzip, bool allowDeflate, bool allowBrotli,
+#if NET11_0_OR_GREATER
+        bool allowZstandard
+#else
+        bool allowZstandard = false
+#endif
+        ) {
             if (string.IsNullOrEmpty(acceptEncoding)) {
                 return NegotiatedEncoding.None;
             }
@@ -1918,7 +1952,9 @@ namespace SimpleW {
             float qGzip = -1f;
             float qDeflate = -1f;
             float qBrotli = -1f;
-
+#if NET11_0_OR_GREATER
+            float qZstandard = -1f;
+#endif
             ReadOnlySpan<char> s = acceptEncoding.AsSpan();
             int i = 0;
 
@@ -1966,6 +2002,11 @@ namespace SimpleW {
                 else if (name.Equals("br".AsSpan(), StringComparison.OrdinalIgnoreCase)) {
                     qBrotli = q;
                 }
+#if NET11_0_OR_GREATER
+                else if (name.Equals("zstd".AsSpan(), StringComparison.OrdinalIgnoreCase)) {
+                    qZstandard = q;
+                }
+#endif
             }
 
             if (!allowGzip) {
@@ -1977,11 +2018,19 @@ namespace SimpleW {
             if (!allowBrotli) {
                 qBrotli = -1f;
             }
+#if NET11_0_OR_GREATER
+            if (!allowZstandard) {
+                qZstandard = -1f;
+            }
+#endif
 
-            // pick best q (strictly > 0)
+            // Pick best q (strictly > 0); on ties, prefer zstd, gzip, deflate, then br.
             float best = 0f;
             NegotiatedEncoding bestEnc = NegotiatedEncoding.None;
 
+#if NET11_0_OR_GREATER
+            if (qZstandard > best) { best = qZstandard; bestEnc = NegotiatedEncoding.Zstandard; }
+#endif
             if (qGzip > best) { best = qGzip; bestEnc = NegotiatedEncoding.Gzip; }
             if (qDeflate > best) { best = qDeflate; bestEnc = NegotiatedEncoding.Deflate; }
             if (qBrotli > best) { best = qBrotli; bestEnc = NegotiatedEncoding.Brotli; }
@@ -2007,6 +2056,9 @@ namespace SimpleW {
                     NegotiatedEncoding.Gzip => new GZipStream(bw, level, leaveOpen: true),
                     NegotiatedEncoding.Deflate => new DeflateStream(bw, level, leaveOpen: true),
                     NegotiatedEncoding.Brotli => new BrotliStream(bw, level, leaveOpen: true),
+#if NET11_0_OR_GREATER
+                    NegotiatedEncoding.Zstandard => new ZstandardStream(bw, level, leaveOpen: true),
+#endif
                     _ => throw new ArgumentOutOfRangeException(nameof(encoding))
                 };
 
@@ -2023,7 +2075,7 @@ namespace SimpleW {
             }
         }
 
-        #endregion compression write helpers
+#endregion compression write helpers
 
         #region range helpers
 

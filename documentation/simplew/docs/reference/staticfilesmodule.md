@@ -49,9 +49,9 @@ public StaticFilesHttpCacheOptions HttpCache { get; set; } = new();
 
 ```csharp
 /// <summary>
-/// If true, compressed gzip/Brotli variants are generated next to the source file.
+/// If true, compressed gzip/Brotli variants (and Zstandard on NET11 or above) are generated next to the source file.
 /// They are streamed when the source exceeds StreamFilesAboveBytes, otherwise buffered for the response.
-/// ".br" or ".gz" is appended to the original file name.
+/// ".br", ".gz" or ".zst" is appended to the original file name.
 /// </summary>
 public bool CompressedDiskCache { get; set; } = false;
 ```

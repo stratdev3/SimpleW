@@ -55,6 +55,10 @@ namespace test {
         [InlineData(true, false, "gzip")]
         [InlineData(false, true, "br")]
         [InlineData(true, true, "br")]
+#if NET11_0_OR_GREATER
+        [InlineData(true, false, "zstd")]
+        [InlineData(false, true, "zstd")]
+#endif
         public async Task Static_Ranges_Use_Original_Bytes_On_Cold_And_Warm_Caches(bool memory, bool diskCompression, string encoding) {
             await WithHttpCacheServerAsync(options => {
                 options.MemoryCache.Enabled = memory;

@@ -109,7 +109,11 @@ namespace test {
 
             // asserts
             Check.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+#if NET11_0_OR_GREATER
+            Check.That(response.Content.Headers.ContentEncoding.First()).IsEqualTo("zstd");
+#else
             Check.That(response.Content.Headers.ContentEncoding.First()).IsEqualTo("gzip");
+#endif
 
             // dispose
             await server.StopAsync();
@@ -131,7 +135,7 @@ namespace test {
 
             // client
             var client = new HttpClient();
-            client.DefaultRequestHeaders.Add("Accept-Encoding", "zstd, gzip, deflate, br");
+            client.DefaultRequestHeaders.Add("Accept-Encoding", "zstd;q=0.5, gzip, deflate, br");
             var response = await client.GetAsync($"http://{server.Address}:{server.Port}/");
             var content = await response.Content.ReadAsByteArrayAsync();
 
@@ -159,7 +163,7 @@ namespace test {
 
             // client
             var client = new HttpClient();
-            client.DefaultRequestHeaders.Add("Accept-Encoding", "zstd, deflate, gzip, br");
+            client.DefaultRequestHeaders.Add("Accept-Encoding", "zstd;q=0, deflate, gzip, br");
             var response = await client.GetAsync($"http://{server.Address}:{server.Port}/");
             var content = await response.Content.ReadAsByteArrayAsync();
 
@@ -187,7 +191,7 @@ namespace test {
 
             // client
             var client = new HttpClient();
-            client.DefaultRequestHeaders.Add("Accept-Encoding", "zstd, deflate, br");
+            client.DefaultRequestHeaders.Add("Accept-Encoding", "zstd;q=0.5, deflate, br");
             var response = await client.GetAsync($"http://{server.Address}:{server.Port}/");
             var content = await response.Content.ReadAsByteArrayAsync();
 

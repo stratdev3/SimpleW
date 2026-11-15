@@ -569,7 +569,7 @@ namespace test {
                 byte[] imageContent = await imageResponse.Content.ReadAsByteArrayAsync();
                 using var smallResponse = await GetWithAcceptEncodingAsync(client, StaticUrl(server, "small.txt"), "gzip");
                 string smallContent = await smallResponse.Content.ReadAsStringAsync();
-                using var unknownResponse = await GetWithAcceptEncodingAsync(client, StaticUrl(server, "large.txt"), "zstd");
+                using var unknownResponse = await GetWithAcceptEncodingAsync(client, StaticUrl(server, "large.txt"), "unknown");
                 string unknownContent = await unknownResponse.Content.ReadAsStringAsync();
 
                 Check.That(imageResponse.Content.Headers.ContentEncoding).IsEmpty();
@@ -1090,6 +1090,9 @@ namespace test {
                 "gzip" => new GZipStream(input, CompressionMode.Decompress),
                 "deflate" => new DeflateStream(input, CompressionMode.Decompress),
                 "br" => new BrotliStream(input, CompressionMode.Decompress),
+#if NET11_0_OR_GREATER
+                "zstd" => new ZstandardStream(input, CompressionMode.Decompress),
+#endif
                 _ => throw new InvalidOperationException($"Unsupported content encoding '{encoding}'.")
             };
             using var reader = new StreamReader(decoded, Encoding.UTF8);

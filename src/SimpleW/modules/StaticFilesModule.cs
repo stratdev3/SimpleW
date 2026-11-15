@@ -75,9 +75,9 @@ namespace SimpleW.Modules {
             public StaticFilesHttpCacheOptions HttpCache { get; set; } = new();
 
             /// <summary>
-            /// If true, compressed gzip/Brotli variants are generated next to the source file.
+            /// If true, compressed gzip/Brotli variants (and Zstandard on NET11 or above) are generated next to the source file.
             /// They are streamed when the source exceeds StreamFilesAboveBytes, otherwise buffered for the response.
-            /// ".br" or ".gz" is appended to the original file name.
+            /// ".br", ".gz" or ".zst" is appended to the original file name.
             /// </summary>
             public bool CompressedDiskCache { get; set; } = false;
 
@@ -696,6 +696,9 @@ namespace SimpleW.Modules {
                     allowGzip: true,
                     allowDeflate: false,
                     allowBrotli: true
+#if NET11_0_OR_GREATER
+                    , allowZstandard: true
+#endif
                 );
                 if (encoding == HttpResponse.NegotiatedEncoding.None) {
                     return false;
@@ -797,6 +800,9 @@ namespace SimpleW.Modules {
                         await using Stream compressor = encoding switch {
                             HttpResponse.NegotiatedEncoding.Gzip => new GZipStream(output, CompressionLevel.Fastest, leaveOpen: false),
                             HttpResponse.NegotiatedEncoding.Brotli => new BrotliStream(output, CompressionLevel.Fastest, leaveOpen: false),
+#if NET11_0_OR_GREATER
+                            HttpResponse.NegotiatedEncoding.Zstandard => new ZstandardStream(output, CompressionLevel.Fastest, leaveOpen: false),
+#endif
                             _ => throw new ArgumentOutOfRangeException(nameof(encoding))
                         };
                         await input.CopyToAsync(compressor).ConfigureAwait(false);
@@ -837,7 +843,14 @@ namespace SimpleW.Modules {
             /// <param name="encoding"></param>
             /// <returns></returns>
             private static string CompressedDiskCacheFilePath(FileInfo source, HttpResponse.NegotiatedEncoding encoding) {
-                string extension = encoding == HttpResponse.NegotiatedEncoding.Brotli ? ".br" : ".gz";
+                string extension = encoding switch {
+                    HttpResponse.NegotiatedEncoding.Gzip => ".gz",
+                    HttpResponse.NegotiatedEncoding.Brotli => ".br",
+#if NET11_0_OR_GREATER
+                    HttpResponse.NegotiatedEncoding.Zstandard => ".zst",
+#endif
+                    _ => throw new ArgumentOutOfRangeException(nameof(encoding))
+                };
                 return source.FullName + extension;
             }
 
@@ -854,6 +867,11 @@ namespace SimpleW.Modules {
                 else if (path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)) {
                     sourcePath = path[..^3];
                 }
+#if NET11_0_OR_GREATER
+                else if (path.EndsWith(".zst", StringComparison.OrdinalIgnoreCase)) {
+                    sourcePath = path[..^4];
+                }
+#endif
                 return sourcePath != null && File.Exists(sourcePath);
             }
 
@@ -1292,6 +1310,9 @@ namespace SimpleW.Modules {
                 private CompressedCacheEntry? _gzip;
                 private CompressedCacheEntry? _deflate;
                 private CompressedCacheEntry? _brotli;
+#if NET11_0_OR_GREATER
+                private CompressedCacheEntry? _zstandard;
+#endif
 
                 /// <summary>
                 /// Constructor
@@ -1327,13 +1348,20 @@ namespace SimpleW.Modules {
 
                 public int TotalLength => Length + GetCompressedLength(HttpResponse.NegotiatedEncoding.Gzip)
                                                  + GetCompressedLength(HttpResponse.NegotiatedEncoding.Deflate)
-                                                 + GetCompressedLength(HttpResponse.NegotiatedEncoding.Brotli);
+                                                 + GetCompressedLength(HttpResponse.NegotiatedEncoding.Brotli)
+#if NET11_0_OR_GREATER
+                                                 + GetCompressedLength(HttpResponse.NegotiatedEncoding.Zstandard)
+#endif
+                                                 ;
 
                 public bool TryGetCompressed(HttpResponse.NegotiatedEncoding encoding, out CompressedCacheEntry entry) {
                     CompressedCacheEntry? candidate = encoding switch {
                         HttpResponse.NegotiatedEncoding.Gzip => _gzip,
                         HttpResponse.NegotiatedEncoding.Deflate => _deflate,
                         HttpResponse.NegotiatedEncoding.Brotli => _brotli,
+#if NET11_0_OR_GREATER
+                        HttpResponse.NegotiatedEncoding.Zstandard => _zstandard,
+#endif
                         _ => null
                     };
 
@@ -1351,6 +1379,9 @@ namespace SimpleW.Modules {
                         HttpResponse.NegotiatedEncoding.Gzip => _gzip?.Length ?? 0,
                         HttpResponse.NegotiatedEncoding.Deflate => _deflate?.Length ?? 0,
                         HttpResponse.NegotiatedEncoding.Brotli => _brotli?.Length ?? 0,
+#if NET11_0_OR_GREATER
+                        HttpResponse.NegotiatedEncoding.Zstandard => _zstandard?.Length ?? 0,
+#endif
                         _ => 0
                     };
                 }
@@ -1367,6 +1398,11 @@ namespace SimpleW.Modules {
                         case HttpResponse.NegotiatedEncoding.Brotli:
                             _brotli = entry;
                             break;
+#if NET11_0_OR_GREATER
+                        case HttpResponse.NegotiatedEncoding.Zstandard:
+                            _zstandard = entry;
+                            break;
+#endif
                         default:
                             return 0;
                     }
@@ -1468,6 +1504,9 @@ namespace SimpleW.Modules {
                     allowGzip: true,
                     allowDeflate: true,
                     allowBrotli: true
+#if NET11_0_OR_GREATER
+                    , allowZstandard: true
+#endif
                 );
 
                 return encoding != HttpResponse.NegotiatedEncoding.None;
@@ -1557,6 +1596,9 @@ namespace SimpleW.Modules {
                     HttpResponse.NegotiatedEncoding.Gzip => "gzip",
                     HttpResponse.NegotiatedEncoding.Deflate => "deflate",
                     HttpResponse.NegotiatedEncoding.Brotli => "br",
+#if NET11_0_OR_GREATER
+                    HttpResponse.NegotiatedEncoding.Zstandard => "zstd",
+#endif
                     _ => throw new ArgumentOutOfRangeException(nameof(encoding))
                 };
             }

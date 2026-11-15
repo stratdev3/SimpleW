@@ -54,6 +54,10 @@ namespace test {
         [InlineData(true, "gzip")]
         [InlineData(false, "br")]
         [InlineData(true, "br")]
+#if NET11_0_OR_GREATER
+        [InlineData(false, "zstd")]
+        [InlineData(true, "zstd")]
+#endif
         public async Task Large_Source_Keeps_Small_Compressed_Disk_Variants_Streamed(bool memory, string encoding) {
             const long threshold = 512;
             await WithHttpCacheServerAsync(options => {
@@ -72,7 +76,7 @@ namespace test {
                 }
 
                 var source = new FileInfo(Path.Combine(path, "app.txt"));
-                var compressed = new FileInfo(source.FullName + (encoding == "br" ? ".br" : ".gz"));
+                var compressed = new FileInfo(source.FullName + (encoding == "zstd" ? ".zst" : encoding == "br" ? ".br" : ".gz"));
                 Assert.True(source.Length > threshold);
                 Assert.True(compressed.Exists);
                 Assert.True(compressed.Length <= threshold);

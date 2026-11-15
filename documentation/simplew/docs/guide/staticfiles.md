@@ -235,7 +235,7 @@ server.UseStaticFilesModule(options => {
 });
 ```
 
-The module generates gzip and Brotli variants on demand next to the original file. When the source exceeds `StreamFilesAboveBytes`, its variants are streamed directly from disk regardless of their compressed size. Otherwise they may be buffered temporarily for the response. The compression extension is appended to the source name: `assets/app.js.br` or `assets/app.js.gz`. Stale variants are regenerated when the source modification date changes and remain available across server restarts.
+The module generates gzip and Brotli variants on demand next to the original file, plus Zstandard on .NET 11 or above. When the source exceeds `StreamFilesAboveBytes`, its variants are streamed directly from disk regardless of their compressed size. Otherwise they may be buffered temporarily for the response. The compression extension is appended to the source name: `assets/app.js.br`, `assets/app.js.gz` or `assets/app.js.zst`. Stale variants are regenerated when the source modification date changes and remain available across server restarts.
 
 Range requests always use the original uncompressed file.
 
