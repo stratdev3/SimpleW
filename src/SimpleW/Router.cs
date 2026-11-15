@@ -319,7 +319,7 @@ namespace SimpleW {
             ValidateRoutePath(p);
 
             if (_isRootRouter) {
-                string? host = NormalizeHost(route.Attribute.Host);
+                string? host = SimpleWExtension.NormalizeHost(route.Attribute.Host);
 
                 // global router
                 if (host == null) {
@@ -408,37 +408,6 @@ namespace SimpleW {
             }
         }
 
-        /// <summary>
-        /// Normalizes a host name by trimming whitespace and removing any port.
-        /// </summary>
-        /// <param name="host"></param>
-        /// <returns></returns>
-        private static string? NormalizeHost(string? host) {
-            if (string.IsNullOrWhiteSpace(host)) {
-                return null;
-            }
-
-            host = host.Trim();
-
-            // IPv6 bracket form: [::1]:8080
-            if (host.Length > 0 && host[0] == '[') {
-                int endBracket = host.IndexOf(']');
-                if (endBracket > 0) {
-                    return host.Substring(0, endBracket + 1);
-                }
-
-                return host;
-            }
-
-            // host:port
-            int colonIndex = host.LastIndexOf(':');
-            if (colonIndex > 0) {
-                host = host.Substring(0, colonIndex);
-            }
-
-            return host;
-        }
-
         #endregion Add Route
 
         #region Dispatch Route
@@ -461,7 +430,7 @@ namespace SimpleW {
 
             // 1. host routes
             if (_hasHostRouters) {
-                string? host = NormalizeHost(session.Request.Headers.Host);
+                string? host = SimpleWExtension.NormalizeHost(session.Request.Headers.Host);
                 if (host != null
                     && _hostRouters!.TryGetValue(host, out Router? hostRouter)
                     && hostRouter.TryResolveLocal(session, out HttpRouteExecutor? hostExecutor) && hostExecutor != null

@@ -404,6 +404,37 @@ namespace SimpleW {
             return prefix;
         }
 
+        /// <summary>
+        /// Normalizes a host name by trimming whitespace and removing any port.
+        /// </summary>
+        /// <param name="host"></param>
+        /// <returns></returns>
+        public static string? NormalizeHost(string? host) {
+            if (string.IsNullOrWhiteSpace(host)) {
+                return null;
+            }
+
+            host = host.Trim();
+
+            // IPv6 bracket form: [::1]:8080
+            if (host.Length > 0 && host[0] == '[') {
+                int endBracket = host.IndexOf(']');
+                if (endBracket > 0) {
+                    return host.Substring(0, endBracket + 1);
+                }
+
+                return host;
+            }
+
+            // host:port
+            int colonIndex = host.LastIndexOf(':');
+            if (colonIndex > 0) {
+                host = host.Substring(0, colonIndex);
+            }
+
+            return host;
+        }
+
         #endregion helpers
 
     }
