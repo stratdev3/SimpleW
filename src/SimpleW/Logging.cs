@@ -97,6 +97,12 @@ namespace SimpleW.Observability {
         /// <param name="ex"></param>
         public void Fatal(string message, Exception ex) => Log.Fatal(_source, message, ex);
 
+        /// <summary>
+        /// I always want to see it
+        /// </summary>
+        /// <param name="message"></param>
+        public void Always(string message) => Log.Always(_source, message);
+
     }
 
     /// <summary>
@@ -194,6 +200,12 @@ namespace SimpleW.Observability {
         /// <param name="ex"></param>
         public void Fatal(string message, Exception ex) => Log.Fatal(_source, message, ex);
 
+        /// <summary>
+        /// I always want to see it
+        /// </summary>
+        /// <param name="message"></param>
+        public void Always(string message) => Log.Always(_source, message);
+
     }
 
     /// <summary>
@@ -269,6 +281,13 @@ namespace SimpleW.Observability {
         /// <param name="message"></param>
         /// <param name="ex"></param>
         void Fatal(string message, Exception ex);
+
+        /// <summary>
+        /// I always want to see it
+        /// </summary>
+        /// <param name="message"></param>
+        void Always(string message);
+
     }
 
     #endregion logger
@@ -332,6 +351,7 @@ namespace SimpleW.Observability {
             LogLevel.Warning        => "W",
             LogLevel.Error          => "E",
             LogLevel.Fatal          => "F",
+            LogLevel.Always         => "A",
             _                       => "U"
         };
 
@@ -345,6 +365,7 @@ namespace SimpleW.Observability {
             LogLevel.Warning        => "WN",
             LogLevel.Error          => "ER",
             LogLevel.Fatal          => "FA",
+            LogLevel.Always         => "AW",
             _                       => "UN"
         };
 
@@ -358,6 +379,7 @@ namespace SimpleW.Observability {
             LogLevel.Warning        => "WRN",
             LogLevel.Error          => "ERR",
             LogLevel.Fatal          => "FTL",
+            LogLevel.Always         => "ALW",
             _                       => "UNK"
         };
 
@@ -371,6 +393,7 @@ namespace SimpleW.Observability {
             LogLevel.Warning        => "WARN",
             LogLevel.Error          => "ERRO",
             LogLevel.Fatal          => "FATL",
+            LogLevel.Always         => "ALWA",
             _                       => "UNKN"
         };
 
@@ -384,6 +407,7 @@ namespace SimpleW.Observability {
             LogLevel.Warning        => "WARNG",
             LogLevel.Error          => "ERROR",
             LogLevel.Fatal          => "FATAL",
+            LogLevel.Always         => "ALWAY",
             _                       => "UNKNO"
         };
 
@@ -397,6 +421,7 @@ namespace SimpleW.Observability {
             LogLevel.Warning        => "🫣",
             LogLevel.Error          => "😱",
             LogLevel.Fatal          => "💀",
+            LogLevel.Always         => "😎",
             _                       => "😶‍🌫️"
         };
 
@@ -428,18 +453,24 @@ namespace SimpleW.Observability {
         /// <summary>
         /// Minimum LogLevel
         /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Always cannot be used as a minimum level.</exception>
         public static LogLevel MinimumLevel {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get => (LogLevel)_minimumLevel;
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            set => _minimumLevel = (int)value;
+            set {
+                if (value == LogLevel.Always) {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "Always cannot be used as a minimum level.");
+                }
+                _minimumLevel = (int)value;
+            }
         }
 
         /// <summary>
         /// Fast check for a given level
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool IsEnabledFor(LogLevel level) => ((int)level >= _minimumLevel && _sink != null);
+        public static bool IsEnabledFor(LogLevel level) => ((level == LogLevel.Always || (int)level >= _minimumLevel) && _sink != null);
 
         #region sink
 
@@ -464,9 +495,10 @@ namespace SimpleW.Observability {
         /// </summary>
         /// <param name="sink"></param>
         /// <param name="globalMinimumLevel"></param>
+        /// <exception cref="ArgumentOutOfRangeException">Always cannot be used as a minimum level.</exception>
         public static void SetSink(Action<LogEntry> sink, LogLevel globalMinimumLevel) {
-            _sink = sink;
             MinimumLevel = globalMinimumLevel;
+            _sink = sink;
         }
 
         /// <summary>
@@ -495,7 +527,7 @@ namespace SimpleW.Observability {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Emit(LogLevel level, string source, string message, Exception? ex = null) {
             // hot-path checks first: level then sink
-            if ((int)level < _minimumLevel) {
+            if (level != LogLevel.Always && (int)level < _minimumLevel) {
                 return;
             }
 
@@ -603,6 +635,13 @@ namespace SimpleW.Observability {
         /// <param name="ex"></param>
         public static void Fatal(string src, string msg, Exception ex) => Emit(LogLevel.Fatal, src, msg, ex);
 
+        /// <summary>
+        /// I always want to see it
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="msg"></param>
+        public static void Always(string src, string msg) => Emit(LogLevel.Always, src, msg);
+
         #endregion emit
 
         /// <summary>
@@ -645,6 +684,10 @@ namespace SimpleW.Observability {
         /// Make me wake up at 3:00 AM saturday
         /// </summary>
         Fatal,
+        /// <summary>
+        /// God, I always want to see it
+        /// </summary>
+        Always
     }
 
     #endregion log

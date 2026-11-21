@@ -134,6 +134,15 @@ public void Fatal(string message);
 public void Fatal(string message, Exception ex)
 ```
 
+```csharp
+/// <summary>
+/// I always want to see it
+/// </summary>
+/// <param name="src"></param>
+/// <param name="msg"></param>
+public static void Always(string src, string msg)
+```
+
 
 ## Log Levels
 
