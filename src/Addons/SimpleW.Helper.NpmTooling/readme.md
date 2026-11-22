@@ -105,7 +105,7 @@ Configure options before installing the module; do not change them while it is r
 
 ### CORS
 
-In development, the module allows only the discovered frontend origin on the path derived from `SimpleWNpmApiBaseUrl`, using SimpleW's existing CORS module. No origin is allowed until the frontend is ready; the origin is cleared on shutdown or process exit. Common REST requests and OPTIONS preflights are supported; allowed headers are `Content-Type, Authorization`. Credentials are disabled, and no wildcard origin is added.
+In development, the module allows only the discovered frontend origin on the path derived from `SimpleWNpmApiBaseUrl`, using SimpleW's existing CORS module. No origin is allowed until the frontend is ready; the origin is cleared on shutdown or process exit. Common REST requests and OPTIONS preflights are supported; allowed headers are `Content-Type, Authorization`. No wildcard origin is added.
 
 If the application already configures CORS, set `EnableDevelopmentCors=false` and manage the rules in the application, particularly for cross-origin cookies. The module does not add CORS in production. It neither creates nor moves API routes: those remain defined by the application.
 

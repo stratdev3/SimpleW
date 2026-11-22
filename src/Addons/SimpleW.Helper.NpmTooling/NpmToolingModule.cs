@@ -273,7 +273,7 @@ namespace SimpleW.Helper.NpmTooling {
                 server.UseCorsModule(cors => {
                     cors.Prefix = api.PathPrefix;
                     cors.OriginValidator = development.IsOriginAllowed;
-                    cors.AllowCredentials = false;
+                    cors.AllowCredentials = true;
                     cors.AllowedHeaders = "Content-Type, Authorization";
                 });
             }
