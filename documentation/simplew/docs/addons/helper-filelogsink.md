@@ -22,8 +22,8 @@ The `SimpleW.Helper.FileLogSink` package provides file logging for .
 
 ## Requirements
 
-- .NET 8, .NET 9 or .NET 10.
-- SimpleW 26.2.x.
+- .NET 8
+- SimpleW (core server)
 
 
 ## Installation
