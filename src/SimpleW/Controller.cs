@@ -24,7 +24,10 @@ namespace SimpleW {
         /// <summary>
         /// Gets the current resolved user.
         /// </summary>
-        public HttpPrincipal Principal => Session.Principal;
+        public HttpPrincipal Principal {
+            get => Session.Principal;
+            set => Session.Principal = value;
+        }
 
         /// <summary>
         /// Gets the current HttpBag

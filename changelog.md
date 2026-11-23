@@ -27,6 +27,7 @@ This release fixes bugs and improves static-file caching, routing and NativeAOT 
 
 ### fix
 
+- fix(SimpleW): allow setting `Controller.Principal` through `Session.Principal`
 - fix(SimpleW): correct logged response durations when telemetry is disabled, including timing cleanup between requests and error-response handling (#462)
 - fix(SimpleW): give `If-None-Match` precedence over `If-Modified-Since` whenever present, preventing an incorrect `304` when the ETag differs but the date condition matches
 

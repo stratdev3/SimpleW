@@ -69,9 +69,9 @@ It's initialized as an empty Response instance. See the [HttpResponse](./httpres
 
 ```csharp
 /// <summary>
-/// Gets the current resolved user.
+/// Gets or sets the current user principal.
 /// </summary>
-public HttpPrincipal Principal => Session.Principal;
+public HttpPrincipal Principal;
 ```
 
 This property can be used to define security. See the [HttpPrincipal](./httpprincipal.md) class for uses.
@@ -83,7 +83,7 @@ This property can be used to define security. See the [HttpPrincipal](./httpprin
 /// <summary>
 /// Gets the current HttpBag
 /// </summary>
-public HttpBag Bag => Session.Bag;
+public HttpBag Bag;
 ```
 
 This property can be used to pass data between middleware. See the [HttpBag](./httpbag.md) class for uses.
