@@ -67,8 +67,8 @@ namespace SimpleW.Helper.NpmTooling {
                 staticFiles.HttpCache.Mode = StaticFilesHttpCacheMode.NoCache; // never cache index !!
             });
 
-            // layer.css
-            if (TryResolve(root, "layer.css", out string layercss) && File.Exists(layercss)) {
+            // layers.css
+            if (TryResolve(root, "layers.css", out string layercss) && File.Exists(layercss)) {
                 server.UseStaticFilesModule(staticFiles => {
                     staticFiles.Path = layercss;
                     staticFiles.Prefix = "/";
