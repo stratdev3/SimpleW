@@ -126,6 +126,8 @@ namespace SimpleW.Helper.NpmTooling.Internal {
                 Dictionary<string, string> environment = new() {
                     ["SIMPLEW_API_URL"] = apiUrl,
                     ["VITE_SIMPLEW_API_URL"] = apiUrl,
+                    ["SIMPLEW_ENVIRONMENT"] = "development",
+                    ["VITE_SIMPLEW_ENVIRONMENT"] = "development",
                     ["NODE_ENV"] = "development"
                 };
                 // Check direct dependencies and, when enabled, install them with bounded lifetime and owned process cleanup.

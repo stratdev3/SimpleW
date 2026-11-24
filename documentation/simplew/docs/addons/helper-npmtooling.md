@@ -145,6 +145,14 @@ In the example above, this calls `http://127.0.0.1:8080/api/hello`.
 
 If you change `SimpleWNpmApiBaseUrl`, rebuild and restart the C# application so the frontend receives the updated address.
 
+NpmTooling also provides another environment variable: `VITE_SIMPLEW_ENVIRONMENT` that can be `development` or `production`.
+
+Example:
+
+```js
+const isDevelopment = import.meta.env.VITE_SIMPLEW_ENVIRONMENT === 'development';
+```
+
 ### Run locally
 
 Build and start the C# application from your IDE in either Debug or Release. No environment variable or special launch profile is required.
