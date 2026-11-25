@@ -1,6 +1,7 @@
-version: 56
+version: 59
 jobs:
 - name: CI
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -535,6 +536,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD prerelease all nugets
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1411,6 +1413,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1493,6 +1496,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Engine.Ioxide
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1576,6 +1580,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.BasicAuth
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1659,6 +1664,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.DependencyInjection
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1742,6 +1748,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.FileLogSink
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1825,6 +1832,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.Hosting
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1908,6 +1916,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.Jwt
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -1991,6 +2000,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.Log4net
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2074,6 +2084,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.NpmTooling
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2157,6 +2168,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.OpenID
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2240,6 +2252,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.Razor
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2323,6 +2336,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.Serilog
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2406,6 +2420,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Helper.Swagger
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2489,6 +2504,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.JsonEngine.Newtonsoft
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2572,6 +2588,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.Background
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2655,6 +2672,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.BasicAuth
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2738,6 +2756,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.Jwt
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2821,6 +2840,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.Chaos
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2904,6 +2924,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.Firewall
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -2987,6 +3008,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.FileBrowser
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -3070,6 +3092,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.Latency
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -3153,6 +3176,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.LetsEncrypt
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -3236,6 +3260,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Service.OpenID
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -3319,6 +3344,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CD nuget SimpleW.Templates
+  executeInSandbox: false
   steps:
   - type: CheckoutStep
     name: checkout code
@@ -3404,6 +3430,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: CM github
+  executeInSandbox: false
   steps:
   - type: PushRepository
     name: push
@@ -3430,6 +3457,7 @@ jobs:
   includeDownstreamWhenRebuild: false
   timeout: 3600
 - name: Documentation
+  executeInSandbox: false
   jobExecutor: onedev-podman-executor-with-site
   steps:
   - type: CheckoutStep
@@ -3450,8 +3478,8 @@ jobs:
       shell: sh
       commands: |
         cd documentation/simplew/
-        sed -i "/appearance: 'dark',/a\    base: '/SimpleW/~site/'," docs/.vitepress/config.mjs
-        sed -i "s|href: '/favicon.ico'|href: '/SimpleW/~site/favicon.ico'|" docs/.vitepress/config.mjs
+        sed -i "/appearance: 'dark',/a\    base: '/SimpleW/~sites/public/'," docs/.vitepress/config.mjs
+        sed -i "s|href: '/favicon.ico'|href: '/SimpleW/~sites/public/favicon.ico'|" docs/.vitepress/config.mjs
         npm ci
         npm run docs:build
     runAs: 0:0
