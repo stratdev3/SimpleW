@@ -29,10 +29,6 @@ namespace ModuleName {
             // server
             SimpleWServer server = new(IPAddress.Any, 2015);
 
-            server.OnStateChanged((s, state) => {
-                _log.Info($"Server {s.Port} state: {state}");
-            });
-
             server.UseNpmToolingModule();
 
             server.MapControllers<Controller>("/api");

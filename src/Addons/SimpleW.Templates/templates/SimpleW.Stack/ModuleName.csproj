@@ -29,8 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SimpleW" Version="26.2.0" />
-    <PackageReference Include="SimpleW.Helper.NpmTooling" Version="26.2.0" />
+    <PackageReference Include="SimpleW" Version="26.2.0-beta.20261126-2416" />
+    <PackageReference Include="SimpleW.Helper.NpmTooling" Version="26.2.0-beta.20261126-2417" />
   </ItemGroup>
 
 </Project>
