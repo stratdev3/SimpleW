@@ -101,8 +101,11 @@ dotnet run MySimpleWAppNetCore.csproj --framework net10.0
 
 ### simplew-stack
 
-The `simplew-stack` template generates a **SimpleW REST API with a Vue application** in the same project.
-The client uses Vue Router, Vuetify and Vite. [NpmTooling](./helper-npmtooling.md) starts the client during development and builds it for publication.
+The `simplew-stack` is the most advanced template that provides a full feature web application:
+- a REST API.
+- consume by an Vuetify SPA
+
+Thanks to the [NpmTooling Addons](./helper-npmtooling.md) just use visual studio for the development and the publication.
 
 **Prerequisites**
 

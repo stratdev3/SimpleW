@@ -120,7 +120,7 @@ In the server's `.csproj`, inside `<Project>`:
 ```xml
 <PropertyGroup>
   <!-- full path of the folder containing package.json -->
-  <SimpleWNpmSourcePath>C:\projects\my-app\client</SimpleWNpmSourcePath>
+  <SimpleWNpmSourcePath>..\client</SimpleWNpmSourcePath>
   <!-- if your client consume the server's API, set the relative or absolute URL.
        This URL will be passed as VITE_SIMPLEW_API_URL environment var. -->
   <SimpleWNpmApiBaseUrl>/api</SimpleWNpmApiBaseUrl>
@@ -191,7 +191,7 @@ In the server's `.csproj`, add this inside `<Project>`:
 
 ```xml
 <PropertyGroup>
-  <SimpleWNpmSourcePath>C:\projects\my-app\client</SimpleWNpmSourcePath>
+  <SimpleWNpmSourcePath>..\client</SimpleWNpmSourcePath>
   <SimpleWNpmDistPath>$(SimpleWNpmSourcePath)/dist</SimpleWNpmDistPath>
   <SimpleWNpmPublishPath>wwwroot</SimpleWNpmPublishPath>
   <SimpleWNpmApiBaseUrl>/api</SimpleWNpmApiBaseUrl>
@@ -242,4 +242,37 @@ NpmTooling serves `wwwroot` in this example and handles SPA navigation. The fold
 
 :::tip INFO
 Use this configuration when you need both local development and deployment. With the default `AutoDetect` mode, running a regular build starts the frontend through npm; running the published application serves the compiled files. No configuration changes are needed between the two.
+:::
+
+
+## Start a website with the Stack template
+
+To create a website with this setup already in place, use the [`simplew-stack` template](./template-templates.md#simplew-stack).
+
+You need a .NET SDK that supports the generated project's target frameworks, plus Node.js 22.12 or later and npm on your `PATH`. The commands below select .NET 10 to run and publish the application.
+
+### Create and run your site
+
+Install the templates package once, then create your project:
+
+```sh
+dotnet new install SimpleW.Templates
+dotnet new simplew-stack -n MyWebsite
+cd MyWebsite
+dotnet run --project MyWebsite.csproj --framework net10.0
+```
+
+### Publish your site
+
+From the project directory:
+
+```sh
+dotnet publish MyWebsite.csproj -c Release --framework net10.0 -o ./publish
+dotnet ./publish/MyWebsite.dll
+```
+
+Open `http://localhost:2015/` to view the published site. SimpleW now serves both the compiled frontend and the API. Deploy the entire `publish` directory, including `wwwroot`, to a machine with the .NET 10 runtime. Node.js and npm are only needed for development and publication.
+
+:::tip NOTE
+See the [Stack template documentation](./template-templates.md#simplew-stack) for the generated project layout and configuration.
 :::
