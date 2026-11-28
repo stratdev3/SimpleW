@@ -62,7 +62,8 @@ Log.SetSink(Log.ConsoleWriteLine);
 
 var server = new SimpleWServer(IPAddress.Loopback, 2015);
 
-server.MapGet("/api/hello", static () => {
+server.MapGet("/api/hello", () => {
+    // any object returned is serialized into json
     return new { message = "Hello from SimpleW!" };
 });
 

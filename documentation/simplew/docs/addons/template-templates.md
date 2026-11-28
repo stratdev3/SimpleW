@@ -57,12 +57,12 @@ It's based on the [getting started](../guide/getting-started.md#minimal-example)
 **Create a project**
 
 ```bash
-# creates a new folder "MySimpleWApp" with the minimal template
-dotnet new simplew-minimal -n MySimpleWApp
-cd MySimpleWApp
+# creates a new folder "webapp" with the minimal template
+dotnet new simplew-minimal -n webapp
+cd webapp
 
 # run it
-dotnet run MySimpleWApp.csproj --framework net10.0
+dotnet run webapp.csproj
 ```
 
 
@@ -74,12 +74,12 @@ It's based on the [getting started](../guide/getting-started.md#controller-examp
 **Create a project**
 
 ```bash
-# creates a new folder "MySimpleWAppController" with the controller template
-dotnet new simplew-controller -n MySimpleWAppController
-cd MySimpleWAppController
+# creates a new folder "webapp" with the controller template
+dotnet new simplew-controller -n webapp
+cd webapp
 
 # run it
-dotnet run MySimpleWAppController.csproj --framework net10.0
+dotnet run webapp.csproj
 ```
 
 
@@ -90,12 +90,12 @@ The `simplew-aspnetcore` template generates a **SimpleW application similar to A
 **Create a project**
 
 ```bash
-# creates a new folder "MySimpleWAppNetCore" with the aspnetcore template
-dotnet new simplew-aspnetcore -n MySimpleWAppNetCore
-cd MySimpleWAppNetCore
+# creates a new folder "webapp" with the aspnetcore template
+dotnet new simplew-aspnetcore -n webapp
+cd webapp
 
 # run it
-dotnet run MySimpleWAppNetCore.csproj --framework net10.0
+dotnet run webapp.csproj
 ```
 
 
@@ -115,12 +115,12 @@ Thanks to the [NpmTooling Addons](./helper-npmtooling.md) just use visual studio
 **Create a project**
 
 ```bash
-# creates a new folder "MySimpleWAppStack" with the Stack template
-dotnet new simplew-stack -n MySimpleWAppStack
-cd MySimpleWAppStack
+# creates a new folder "webapp" with the Stack template
+dotnet new simplew-stack -n webapp
+cd webapp
 
 # starts the API and the Vite development server
-dotnet run --project MySimpleWAppStack.csproj --framework net10.0
+dotnet run --project webapp.csproj
 ```
 
 The API listens on port `2015`. NpmTooling installs missing client dependencies with `npm ci --include=dev`, starts `npm run dev` in `client`, and opens the browser when Vite is ready. Use the frontend URL printed in the logs; its port is selected by Vite.
@@ -136,15 +136,15 @@ The home page calls `/api/test/helloworld` to display a welcome message and `/ap
 | `client/src/` | Vue pages, layouts, components, router and styles. |
 | `client/public/` | Static assets copied into the frontend build. |
 | `client/vite.config.js` | Vite and Vuetify configuration. |
-| `MySimpleWAppStack.csproj` | .NET dependencies and shared frontend settings. |
+| `webapp.csproj` | .NET dependencies and shared frontend settings. |
 
 The project sets `SimpleWNpmSourcePath` to `client` and `SimpleWNpmApiBaseUrl` to `/api`. NpmTooling supplies the API address through `VITE_SIMPLEW_API_URL`, which `client/src/config.js` reads. In development, the browser calls SimpleW directly and NpmTooling enables CORS for the discovered frontend origin.
 
 **Publish and run**
 
 ```bash
-dotnet publish MySimpleWAppStack.csproj -c Release --framework net10.0 -o ./publish
-dotnet ./publish/MySimpleWAppStack.dll
+dotnet publish webapp.csproj -c Release -o ./publish
+dotnet ./publish/webapp.dll
 ```
 
 Publication runs `npm ci --include=dev` and `npm run build`, then copies the compiled frontend into `publish/wwwroot`. Deploy the whole `publish` directory. The published application serves the frontend and API together on port `2015`; open `http://localhost:2015` when running locally. Node.js, npm and Vite are not required on the deployment machine; the command above requires the .NET 10 runtime.
