@@ -1,7 +1,7 @@
 using System.Reflection;
 
 
-namespace SimpleW.Helper.NpmTooling.Internal {
+namespace SimpleW.Helper.NpmTooling {
 
     /// <summary>
     /// Shared MSBuild settings embedded in the application during compilation.
@@ -10,7 +10,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
     /// <param name="PublishPath">Frontend directory relative to the deployed application.</param>
     /// <param name="ApiBaseUrl">API path or absolute HTTP(S) URL passed to the frontend.</param>
     /// <param name="IsPublished">Whether the application contains the publication marker.</param>
-    internal sealed record NpmBuildConfiguration(string SourcePath, string PublishPath, string ApiBaseUrl, bool IsPublished) {
+    public sealed record NpmBuildConfiguration(string SourcePath, string PublishPath, string ApiBaseUrl, bool IsPublished) {
 
         /// <summary>
         /// Reads the application's configuration and publication marker together, without external settings files.
@@ -18,7 +18,7 @@ namespace SimpleW.Helper.NpmTooling.Internal {
         /// <param name="application">Entry assembly containing the generated metadata.</param>
         /// <returns>The required frontend settings and the application's publication state.</returns>
         /// <exception cref="InvalidOperationException">The assembly or a required setting is missing.</exception>
-        internal static NpmBuildConfiguration Read(Assembly? application) {
+        public static NpmBuildConfiguration Read(Assembly? application) {
             AssemblyMetadataAttribute[] metadata = application?.GetCustomAttributes<AssemblyMetadataAttribute>().ToArray() ?? [];
 
             // Require a nonempty setting so missing build targets fail with an actionable error.
