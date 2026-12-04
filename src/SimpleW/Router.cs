@@ -454,7 +454,7 @@ namespace SimpleW {
             // 4. at last, return a 404
             session.Request.ParserSetRouteTemplate(":notfound");
             session.Metadata = HandlerMetadataCollection.Empty;
-            return ExecutePipelineAsync(session,_notFoundExecutor);
+            return ExecutePipelineAsync(session, _notFoundExecutor);
         }
 
         /// <summary>
