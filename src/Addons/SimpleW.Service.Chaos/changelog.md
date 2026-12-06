@@ -1,7 +1,7 @@
 # Changelog
 
 
-## v26.2.0 / Unreleased
+## v26.2.0 / _(2026-12-06)_
 
 Maintenance: compatibility with SimpleW v26.2.x.
 

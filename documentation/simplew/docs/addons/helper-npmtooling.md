@@ -25,7 +25,7 @@ NpmTooling supports local development and deployment:
 
 | Usage | Requirements |
 | --- | --- |
-| SimpleW application | .NET 8, 9 or 10 and SimpleW 26.2.x. |
+| SimpleW application | .NET 8 or later. |
 | Local development | Node.js 22.12 or later, npm, and an existing frontend with a `dev` script. |
 | Publication (build for deployment) | Node.js and npm on the publishing machine's `PATH`, and a frontend `build` script. |
 | Running the deployed application | Published static files and the module's `Production` mode. Node.js and npm are not needed on the deployment machine. |
@@ -145,7 +145,7 @@ In the example above, this calls `http://127.0.0.1:8080/api/hello`.
 
 If you change `SimpleWNpmApiBaseUrl`, rebuild and restart the C# application so the frontend receives the updated address.
 
-NpmTooling also provides another environment variable: `VITE_SIMPLEW_ENVIRONMENT` that can be `development` or `production`.
+NpmTooling also provides `SIMPLEW_ENVIRONMENT` and `VITE_SIMPLEW_ENVIRONMENT`: `development` for the development server and `production` for the frontend build during publication. Vite exposes the latter to browser code and embeds its value in the compiled frontend.
 
 Example:
 

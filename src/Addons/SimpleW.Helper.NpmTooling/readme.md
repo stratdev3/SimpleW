@@ -40,11 +40,13 @@ In the server's `.csproj`, inside `<Project>`:
 
 Set `SimpleWNpmSourcePath` to the full path of the folder containing `package.json`. The NuGet package imports its targets automatically and embeds the shared settings at each build. Rebuild after changing them; the module reads them once when installed. No settings file is needed.
 
+Application code can read these embedded settings through the public `NpmBuildConfiguration.Read(Assembly?)` method. Pass the application assembly to obtain `SourcePath`, `PublishPath`, `ApiBaseUrl` and `IsPublished`; missing required metadata raises `InvalidOperationException`.
+
 Use this setup for development and deployment. `options.Environment` defaults to `NpmEnvironment.AutoDetect`: regular builds run npm, and published applications serve compiled files. To force a mode, use `server.UseNpmToolingModule(options => options.Environment = NpmEnvironment.Development)` or `NpmEnvironment.Production`. Register the module once, before starting the server.
 
 Regular builds write `SimpleW.Published=false`; `dotnet publish` writes `true`, regardless of Debug/Release. The marker stays with the binary if copied or launched directly from `bin`. A subsequent regular build restores `false`. Automatic publication detection is supported for the `dotnet publish` CLI; IDE publishing has not been verified.
 
-Development prerequisites: Node >= 22.12 and npm, available on the IDE's PATH. The module targets .NET 8, 9 and 10 and SimpleW 26.2.x. It supports frontends that produce static files; it does not host a Node SSR server in production.
+Development prerequisites: Node >= 22.12 and npm, available on the IDE's PATH. The module targets .NET 8, 9, 10 and 11 and SimpleW 26.2.x. It supports frontends that produce static files; it does not host a Node SSR server in production.
 
 ## API address
 
@@ -63,6 +65,8 @@ const response = await fetch(`${apiBaseUrl}/hello`);
 ```
 
 Vite exposes `VITE_SIMPLEW_API_URL` to client code natively. Other frontend tools can read `process.env.SIMPLEW_API_URL` in their Node.js configuration and expose it to browser code using their own mechanism. Both variables are passed only to the child process, without changing the system environment or writing a configuration file; the module does not require a plugin.
+
+The frontend process also receives `SIMPLEW_ENVIRONMENT` and `VITE_SIMPLEW_ENVIRONMENT`: `development` when running the development server and `production` when building during publication. Vite client code can read `import.meta.env.VITE_SIMPLEW_ENVIRONMENT`; the value is embedded in the compiled frontend during publication.
 
 The frontend chooses its own host and port. The module discovers the actual local HTTP(S) URL from the development script's stdout or stderr, verifies that it responds, then opens that URL and enables CORS for its origin. No frontend URL is configured in C# and no frontend configuration file is rewritten. A different port chosen by the frontend is detected automatically.
 
@@ -105,7 +109,7 @@ Configure options before installing the module; do not change them while it is r
 
 ### CORS
 
-In development, the module allows only the discovered frontend origin on the path derived from `SimpleWNpmApiBaseUrl`, using SimpleW's existing CORS module. No origin is allowed until the frontend is ready; the origin is cleared on shutdown or process exit. Common REST requests and OPTIONS preflights are supported; allowed headers are `Content-Type, Authorization`. No wildcard origin is added.
+In development, the module allows only the discovered frontend origin on the path derived from `SimpleWNpmApiBaseUrl`, using SimpleW's existing CORS module. No origin is allowed until the frontend is ready; the origin is cleared on shutdown or process exit. Common REST requests and OPTIONS preflights are supported; allowed headers are `Content-Type, Authorization`. Credentials are allowed for that origin (`AllowCredentials = true`); browser requests must still opt in when needed, for example with `fetch(url, { credentials: 'include' })`. No wildcard origin is added.
 
 If the application already configures CORS, set `EnableDevelopmentCors=false` and manage the rules in the application, particularly for cross-origin cookies. The module does not add CORS in production. It neither creates nor moves API routes: those remain defined by the application.
 
@@ -154,7 +158,7 @@ The NuGet targets embed the shared configuration and publication marker before c
 dotnet publish -c Release -o ./publish
 ```
 
-Publishing installs dependencies, then runs `npm run build` with both `SIMPLEW_API_URL` and `VITE_SIMPLEW_API_URL` set to the same value from `SimpleWNpmApiBaseUrl`, and `NODE_ENV=production`. Vite embeds `VITE_SIMPLEW_API_URL` in the compiled JavaScript. `/api` uses the domain and port where SimpleW serves the application; an absolute URL can also be used for a separate deployment, with CORS configured in the application.
+Publishing installs dependencies, then runs `npm run build` with both `SIMPLEW_API_URL` and `VITE_SIMPLEW_API_URL` set to the same value from `SimpleWNpmApiBaseUrl`, and `SIMPLEW_ENVIRONMENT`, `VITE_SIMPLEW_ENVIRONMENT` and `NODE_ENV` set to `production`. Vite embeds `VITE_SIMPLEW_API_URL` and `VITE_SIMPLEW_ENVIRONMENT` in the compiled JavaScript. `/api` uses the domain and port where SimpleW serves the application; an absolute URL can also be used for a separate deployment, with CORS configured in the application.
 
 The dist files are copied to `SimpleWNpmPublishPath` inside the publish output (`publish/wwwroot` in this example), as external files even for a single-file publish. An npm failure or a missing dist/index.html fails publication. With `SimpleWNpmBuildClient=false`, npm is not called: a dist directory already built with the correct API address is required and copied unchanged.
 
