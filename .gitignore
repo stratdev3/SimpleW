@@ -6,6 +6,8 @@
 !.vscode/extensions.json
 .DS_Store
 
+# llm
+AGENTS.md
 
 #
 # dotnet

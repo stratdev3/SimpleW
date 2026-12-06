@@ -39,14 +39,9 @@ This release adds .NET 11 support, improves static-file caching, routing and tri
 
 There is a [complete migration guide from v26.1.1 to v26.2.0](https://simplew.net/version/migrate-from-v26.1.1-to-v26.2.0.html).
 
-- Upgrade SimpleW and all SimpleW addons together to 26.2.x. Addon dependencies require SimpleW packages in the range `[26.2.0,26.3.0)`; 26.1.x packages cannot be mixed with this release.
 - Removed the flat static-file options `CacheTimeout`, `CacheFilter`, `MaxCachedFileBytes`, `MaxCacheTotalBytes` and `MaxCacheEntries`, without obsolete aliases. Use `MemoryCache.Enabled`, `MemoryCache.Timeout`, `MemoryCache.WatchForChanges`, `StreamFilesAboveBytes`, `MemoryCache.MaxTotalBytes` and `MemoryCache.MaxEntries` as described in the guide. Watch filters have no replacement: enabled watchers monitor all file names and subdirectories.
 - A timeout no longer enables RAM caching or starts a watcher. Explicitly enable caching with `MemoryCache.Enabled` and watching with `MemoryCache.WatchForChanges`.
-- RAM caching no longer produces `public, max-age=...`. The default HTTP policy is `no-cache` without `Authorize`, or `no-store` when an authorization callback is configured. Explicitly configure `HttpCache` to retain browser/shared-cache freshness. Auto-index responses remain `no-cache` without authorization and now use `no-store` with authorization.
-- In `NoStore` mode, static-file responses omit `ETag` and `Last-Modified`, ignore `If-None-Match` and `If-Modified-Since`, and no longer return conditional `304` responses. This does not disable server-side caching or compressed disk storage.
 - `StreamFilesAboveBytes = 0` now streams all nonempty source files; negative values are rejected. Use `null` to remove the threshold. Unlike the old per-file option, an unbounded threshold also allows buffering on uncached response paths. Source files above a finite threshold keep their compressed disk variants streamed even when compression makes those variants small.
-- Custom `IRouter` implementations must implement the new `MapFallback(HttpRouteExecutor executor)` overload and be rebuilt. The built-in `Router` already implements it.
-- Custom `SimpleW.Observability.ILogger` implementations must implement the new `Always(string message)` member and be rebuilt. `LogLevel.Always` is an emission level and cannot be assigned to `Log.MinimumLevel`.
 
 
 
