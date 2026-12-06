@@ -40,7 +40,7 @@ Apply **the guides in chronological order**. **Do not skip an intermediate guide
 
 ### From v26.1.1 to v26.2.0
 
-The [v26.1.1 to v26.2.0 guide](./migrate-from-v26.1.1-to-v26.2.0.md) covers the separation of static-file RAM and HTTP caching, explicit cache activation and invalidation, the streaming threshold, the new custom-router fallback overload and trimming/NativeAOT diagnostics. It includes before/after configurations and the changes to protected-file caching and validators.
+The [v26.1.1 to v26.2.0 guide](./migrate-from-v26.1.1-to-v26.2.0.md) covers the separation of static-file RAM and HTTP caching, explicit cache activation and invalidation, the streaming threshold, byte ranges for in-memory responses, the new custom-router fallback overload, the required `ILogger.Always()` member and trimming/NativeAOT diagnostics. It includes before/after configurations and the changes to protected-file caching and validators.
 
 
 ### From v26.1 to v26.1.1

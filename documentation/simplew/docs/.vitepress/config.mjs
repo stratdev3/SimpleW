@@ -44,7 +44,7 @@ export default defineConfig({
             },
             //{ text: '📖✨ Features', link: '/features' },
             {
-                text: 'v26.1.1',
+                text: 'v26.2.0',
                 items: [
                     { text: 'Changelog', link: '/version/changelog' },
                     { text: 'Migration', link: '/version/migration' },

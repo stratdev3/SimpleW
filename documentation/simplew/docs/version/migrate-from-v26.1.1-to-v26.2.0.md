@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-SimpleW v26.2.0 introduces static-file cache API changes, direct route registration, the custom-router interface change and new trimming/AOT diagnostics.
+SimpleW v26.2.0 introduces static-file cache API changes, opt-in byte ranges for in-memory responses, direct route registration, custom-router and logger interface changes, and new trimming/AOT diagnostics.
 
 
 ## Package versions
@@ -22,6 +22,8 @@ Upgrade the core library and all SimpleW addons to 26.2.x together. Addon depend
 | Authorized static files can implicitly return `public, max-age=...` | Default `HttpCache.Mode.Auto` resolves to `no-store` whenever `Authorize` is configured |
 | Static files always emit validators | `NoStore` omits validators and disables conditional `304` responses |
 | Custom `IRouter` implements delegate fallback only | Also implement `MapFallback(HttpRouteExecutor)` |
+| Custom `SimpleW.Observability.ILogger` implements the existing log methods | Also implement `Always(string message)` |
+| In-memory response bodies ignore `Range` | Opt in with `HttpResponse.EnableRanges()`; static-file byte responses enable it automatically, except directory listings |
 | Reflection-based routing has no explicit trimming/AOT annotations | Review new diagnostics or switch suitable handlers to direct executors |
 
 No obsolete aliases are provided for removed static-file properties. If using an intermediate development build, also replace `MemoryCacheTimeout` with explicit activation plus `MemoryCache.Timeout`, and remove either flat `WatchFilter` or `MemoryCache.WatchFilter` assignments.
@@ -97,7 +99,9 @@ Delete `CacheFilter` assignments. There is no configurable replacement: the watc
 
 If old code used `MaxCachedFileBytes = 0` or a negative value to remove the limit, replace it with `StreamFilesAboveBytes = null`, not the same numeric value. With no threshold, uncached files can now also be buffered instead of taking the old null-limit streaming path. To force streaming of every nonempty file, use zero.
 
-`CompressedDiskCache` remains available and defaults to `false`. Generated `.gz` and `.br` files retain their existing locations and source-date freshness checks. A source above the streaming threshold now keeps its compressed disk variant streamed even if the compressed file is below the threshold. Existing file-based Range handling remains unchanged; this release does not add Range handling to RAM byte responses.
+`CompressedDiskCache` remains available and defaults to `false`. Generated `.gz` and `.br` files retain their existing locations and source-date freshness checks; .NET 11 adds `.zst` variants for Zstandard compression. A source above the streaming threshold now keeps its compressed disk variant streamed even if the compressed file is below the threshold. File responses retain automatic Range handling. Static-file byte responses now also enable ranges, including cached and precompressed bytes; directory listings do not.
+
+For application-owned in-memory response bodies, call `HttpResponse.EnableRanges()` to opt in. It applies to GET responses with status 200 and resets for the next request. Without this call, in-memory bodies continue to ignore `Range`. A selected byte range returns 206 without additional dynamic compression; for precompressed content, offsets refer to the encoded bytes.
 
 The total RAM cache budget includes cached original bytes and compressed variants, but not temporary response buffers or auxiliary caches such as directory listings. The number limit counts source-file entries, not each compressed variant separately.
 
@@ -211,6 +215,12 @@ Built-in static-file, SSE, WebSocket and default not-found handlers now use dire
 
 ## 5. Logging and upgrade checks
 
+Custom implementations of `SimpleW.Observability.ILogger` must add `void Always(string message)` and be rebuilt. The built-in `Logger` and `Logger<T>` already implement it. Implementations forwarding to SimpleW can call `Log.Always(source, message)`.
+
+`LogLevel.Always` bypasses SimpleW's `Log.MinimumLevel` when a sink is installed. It is not a minimum-level setting: assigning it to `Log.MinimumLevel`, including through `Log.SetSink(sink, level)`, throws `ArgumentOutOfRangeException`. External sinks still apply their own filters; the Serilog and log4net adapters currently map this level to Information/Info.
+
+`Log.ConsoleWriteLine` now includes the full exception details when an exception is attached to the log entry.
+
 Logged response durations are now reset correctly when telemetry is disabled, including between requests and on error paths. No configuration migration is required for this fix. Request logging remains available independently of telemetry.
 
 After updating configuration, validate the behaviors your application uses:
@@ -219,6 +229,7 @@ After updating configuration, validate the behaviors your application uses:
 - HTTP headers for public/protected files, compressed variants, `HEAD`, conditional requests and supported partial responses.
 - Watcher availability in the deployment environment and the intended behavior when the watcher cannot start.
 - Custom router fallback dispatch and any explicit handler metadata.
+- Custom logger implementations and downstream filtering of `Always` entries.
 - Publishing diagnostics for applications that use trimming or NativeAOT.
 
 See the [static-file reference](../reference/staticfilesmodule.md) for the complete option defaults and the [static-file guide](../guide/staticfiles.md) for additional examples.

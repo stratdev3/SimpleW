@@ -8,15 +8,18 @@ Notes :
 - No long-term support or backports for major versions, just stick to the latest update.
 
 
-## v26.2.0 / Unreleased
+## v26.2.0 / _(2026-12-06)_
 
-This release fixes bugs and improves static-file caching, routing and NativeAOT support.
+This release adds .NET 11 support, improves static-file caching, routing and trimming/NativeAOT diagnostics, and introduces the FileLogSink and NpmTooling addons with a full-stack project template.
 
 ### feature
 
 - Add NET11 support.
 - feature(SimpleW): add optional Host filtering to CORS, static-file, SSE and WebSocket modules
 - feature(SimpleW): support Zstandard compression on NET11 or above.
+- feature(SimpleW): serve a single file through `StaticFilesOptions.Path`, with an exact route and the default-document alias when applicable
+- feature(SimpleW): add `HttpResponse.EnableRanges()` for opt-in byte ranges on in-memory GET responses with status 200; static-file byte responses enable it automatically, except directory listings
+- feature(SimpleW): add `Log.Always()` and `LogLevel.Always` to bypass minimum log level when a sink is installed
 - feature(SimpleW): separate static-file HTTP caching from server-side RAM caching with `StaticFilesHttpCacheOptions` and `StaticFilesMemoryCacheOptions`
 - feature(SimpleW): explicitly enable the RAM cache with `MemoryCache.Enabled`, independently select filesystem invalidation with `WatchForChanges` and/or expiration with `Timeout`, and support entries without expiration
 - feature(SimpleW): configure static-file HTTP storage, revalidation and freshness through `HttpCache.Mode`, `Scope` and `MaxAge`; protected modules default to `no-store`
@@ -28,6 +31,7 @@ This release fixes bugs and improves static-file caching, routing and NativeAOT 
 ### fix
 
 - fix(SimpleW): allow setting `Controller.Principal` through `Session.Principal`
+- fix(SimpleW): include full exception details in `Log.ConsoleWriteLine`
 - fix(SimpleW): correct logged response durations when telemetry is disabled, including timing cleanup between requests and error-response handling (#462)
 - fix(SimpleW): give `If-None-Match` precedence over `If-Modified-Since` whenever present, preventing an incorrect `304` when the ETag differs but the date condition matches
 
@@ -37,11 +41,12 @@ There is a [complete migration guide from v26.1.1 to v26.2.0](https://simplew.ne
 
 - Upgrade SimpleW and all SimpleW addons together to 26.2.x. Addon dependencies require SimpleW packages in the range `[26.2.0,26.3.0)`; 26.1.x packages cannot be mixed with this release.
 - Removed the flat static-file options `CacheTimeout`, `CacheFilter`, `MaxCachedFileBytes`, `MaxCacheTotalBytes` and `MaxCacheEntries`, without obsolete aliases. Use `MemoryCache.Enabled`, `MemoryCache.Timeout`, `MemoryCache.WatchForChanges`, `StreamFilesAboveBytes`, `MemoryCache.MaxTotalBytes` and `MemoryCache.MaxEntries` as described in the guide. Watch filters have no replacement: enabled watchers monitor all file names and subdirectories.
-- A timeout no longer enables RAM caching or starts a watcher but you need to explicity enable it with `MemoryCache.Enabled`.
+- A timeout no longer enables RAM caching or starts a watcher. Explicitly enable caching with `MemoryCache.Enabled` and watching with `MemoryCache.WatchForChanges`.
 - RAM caching no longer produces `public, max-age=...`. The default HTTP policy is `no-cache` without `Authorize`, or `no-store` when an authorization callback is configured. Explicitly configure `HttpCache` to retain browser/shared-cache freshness. Auto-index responses remain `no-cache` without authorization and now use `no-store` with authorization.
 - In `NoStore` mode, static-file responses omit `ETag` and `Last-Modified`, ignore `If-None-Match` and `If-Modified-Since`, and no longer return conditional `304` responses. This does not disable server-side caching or compressed disk storage.
 - `StreamFilesAboveBytes = 0` now streams all nonempty source files; negative values are rejected. Use `null` to remove the threshold. Unlike the old per-file option, an unbounded threshold also allows buffering on uncached response paths. Source files above a finite threshold keep their compressed disk variants streamed even when compression makes those variants small.
 - Custom `IRouter` implementations must implement the new `MapFallback(HttpRouteExecutor executor)` overload and be rebuilt. The built-in `Router` already implements it.
+- Custom `SimpleW.Observability.ILogger` implementations must implement the new `Always(string message)` member and be rebuilt. `LogLevel.Always` is an emission level and cannot be assigned to `Log.MinimumLevel`.
 
 
 
